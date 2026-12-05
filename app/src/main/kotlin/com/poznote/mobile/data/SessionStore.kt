@@ -273,6 +273,21 @@ class SessionStore(context: Context) {
         get() = prefs.getString("workspace", null)
         set(value) = prefs.edit().putString("workspace", value).apply()
 
+    /**
+     * The workspace each account was last working in. Switching accounts
+     * reopens that account's own workspace instead of a default one. The key
+     * is "server|username", or the local account's server.
+     */
+    fun workspaceFor(accountKey: String): String? =
+        prefs.getString("account_workspace::$accountKey", null)
+
+    fun setWorkspaceFor(accountKey: String, workspace: String?) {
+        prefs.edit().apply {
+            if (workspace == null) remove("account_workspace::$accountKey")
+            else putString("account_workspace::$accountKey", workspace)
+        }.apply()
+    }
+
     var localMode: Boolean
         get() = prefs.getBoolean("local_mode", false)
         set(value) = prefs.edit().putBoolean("local_mode", value).apply()

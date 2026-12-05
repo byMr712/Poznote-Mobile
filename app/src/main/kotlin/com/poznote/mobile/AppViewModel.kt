@@ -634,8 +634,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 mainApi = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = chooseServerWorkspace(client, workspaces)
-                store.lastWorkspace = workspace
+                val accountKey = "${account.server}|${account.username}"
+                val workspace = chooseServerWorkspace(client, workspaces, accountKey)
+                rememberWorkspace(workspace, accountKey)
                 _state.update {
                     it.copy(
                         localMode = false,
@@ -692,8 +693,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             mainApi = null
             val default = localStore.ensureDefaultWorkspace()
             val workspaces = localStore.workspaces()
-            val workspaceName = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } } ?: default.name
-            store.lastWorkspace = workspaceName
+            val workspaceName = workspaceFor(LOCAL_ACCOUNT_SERVER)
+                ?.takeIf { name -> workspaces.any { it.name == name } } ?: default.name
+            rememberWorkspace(workspaceName, LOCAL_ACCOUNT_SERVER)
             val language = if (store.languageMode == "manual") {
                 I18n.normalize(store.manualLanguage)
             } else {
@@ -769,7 +771,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadLocalWorkspace(workspace: String) {
         val token = ++localLoadToken
         localLoadJob?.cancel()
-        store.lastWorkspace = workspace
+        rememberWorkspace(workspace, LOCAL_ACCOUNT_SERVER)
         val sortMode = _state.value.sortMode
         localLoadJob = viewModelScope.launch {
             val data = withContext(Dispatchers.IO) {
@@ -874,8 +876,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = chooseServerWorkspace(client, workspaces)
-                store.lastWorkspace = workspace
+                val accountKey = "${saved.server}|${saved.username}"
+                val workspace = chooseServerWorkspace(client, workspaces, accountKey)
+                rememberWorkspace(workspace, accountKey)
                 _state.update {
                     it.copy(
                         restored = true,
@@ -924,10 +927,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     // Keep the saved session for offline reading.
                     val cachedWorkspaces = cache.loadWorkspaces()
-                    val ws = store.lastWorkspace
+                    val accountKey = "${saved.server}|${saved.username}"
+                    val ws = workspaceFor(accountKey)
                         ?.takeIf { name -> cachedWorkspaces.isEmpty() || cachedWorkspaces.any { it.name == name } }
                         ?: cachedWorkspaces.firstOrNull()?.name
-                        ?: store.lastWorkspace
+                        ?: workspaceFor(accountKey)
                     _state.update {
                         it.copy(
                             restored = true,
@@ -985,8 +989,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 mainApi = client
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                val workspace = chooseServerWorkspace(client, workspaces)
-                store.lastWorkspace = workspace
+                val accountKey = "${session.server}|${session.username}"
+                val workspace = chooseServerWorkspace(client, workspaces, accountKey)
+                rememberWorkspace(workspace, accountKey)
                 _state.update {
                     it.copy(
                         localMode = false,
@@ -1154,7 +1159,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 if (target != null) {
-                    store.lastWorkspace = target
+                    rememberWorkspace(target)
                     loadWorkspace(target, initial = false)
                 }
                 loadSharedWithMe()
@@ -3250,8 +3255,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .replace("\"", "&quot;")
 
 
-    private suspend fun chooseServerWorkspace(client: ApiClient, workspaces: List<Workspace>): String? {
-        val last = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
+    /** Remembers the workspace for the account being used, so switching back
+     *  reopens the same one instead of a default. */
+    private fun rememberWorkspace(name: String?, accountKey: String? = currentAccountKey()) {
+        store.lastWorkspace = name
+        if (accountKey != null) store.setWorkspaceFor(accountKey, name)
+    }
+
+    private fun workspaceFor(accountKey: String?): String? =
+        accountKey?.let { store.workspaceFor(it) } ?: store.lastWorkspace
+
+    private suspend fun chooseServerWorkspace(
+        client: ApiClient,
+        workspaces: List<Workspace>,
+        accountKey: String? = currentAccountKey(),
+    ): String? {
+        val last = workspaceFor(accountKey)?.takeIf { name -> workspaces.any { it.name == name } }
         if (last != null) return last
         val ordered = workspaces.map { it.name }.filterNot { name ->
             name.equals("Archives", ignoreCase = true) ||
@@ -3352,7 +3371,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             closeSharedWorkspace()
             return
         }
-        store.lastWorkspace = name
+        rememberWorkspace(name)
         _state.update { it.copy(workspace = name, searchResults = null, searchQuery = "") }
         viewModelScope.launch { loadWorkspace(name, initial = false) }
     }
@@ -3472,7 +3491,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (normal == null) return
         viewModelScope.launch {
             val workspaces = runCatching { normal.workspaces() }.getOrDefault(emptyList())
-            val target = store.lastWorkspace?.takeIf { name -> workspaces.any { it.name == name } }
+            val target = workspaceFor(currentAccountKey())
+                ?.takeIf { name -> workspaces.any { it.name == name } }
                 ?: workspaces.firstOrNull()?.name
             _state.update { it.copy(workspaces = workspaces, workspace = target) }
             if (target != null) loadWorkspace(target, initial = true)
@@ -5211,7 +5231,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             openNote(note.id)
             return
         }
-        store.lastWorkspace = target
+        rememberWorkspace(target)
         _state.update {
             it.copy(
                 workspace = target,
@@ -6616,7 +6636,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 onDone(false)
                 return
             }
-            store.lastWorkspace = created.name
+            rememberWorkspace(created.name)
             _state.update {
                 it.copy(
                     workspaces = localStore.workspaces(),
@@ -6636,7 +6656,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val created = client.createWorkspace(clean, tags, color)
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
-                store.lastWorkspace = created
+                rememberWorkspace(created)
                 _state.update { it.copy(workspaces = workspaces, workspace = created, searchResults = null, searchQuery = "") }
                 loadWorkspace(created, initial = false)
                 onDone(true)
@@ -6663,7 +6683,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             val selected = if (_state.value.workspace == oldName) updated.name else _state.value.workspace
-            if (selected != null) store.lastWorkspace = selected
+            if (selected != null) rememberWorkspace(selected)
             _state.update { it.copy(workspaces = localStore.workspaces(), workspace = selected, listError = null) }
             if (selected != null) loadLocalWorkspace(selected)
             onDone(true)
@@ -6676,7 +6696,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val workspaces = client.workspaces()
                 cache.saveWorkspaces(workspaces)
                 val selected = if (_state.value.workspace == oldName) updated else _state.value.workspace
-                if (selected != null) store.lastWorkspace = selected
+                if (selected != null) rememberWorkspace(selected)
                 _state.update { it.copy(workspaces = workspaces, workspace = selected) }
                 if (selected != null) loadWorkspace(selected, initial = false)
                 onDone(true)
@@ -6693,7 +6713,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val workspaces = localStore.workspaces()
             val next = workspaces.firstOrNull()?.name
             if (next != null) {
-                store.lastWorkspace = next
+                rememberWorkspace(next)
                 _state.update { it.copy(workspaces = workspaces, workspace = next, listError = null) }
                 loadLocalWorkspace(next)
             } else {
@@ -6710,7 +6730,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 cache.saveWorkspaces(workspaces)
                 val next = workspaces.firstOrNull()?.name
                 if (next != null) {
-                    store.lastWorkspace = next
+                    rememberWorkspace(next)
                     _state.update { it.copy(workspaces = workspaces, workspace = next) }
                     loadWorkspace(next, initial = false)
                 } else {
