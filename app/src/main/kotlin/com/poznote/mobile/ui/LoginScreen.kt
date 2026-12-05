@@ -148,7 +148,6 @@ fun LoginScreen(
                 Row(Modifier.fillMaxWidth()) {
                     TextButton(
                         onClick = onCancel,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
                     ) {
                         Text("← Назад", color = palette.accent, fontSize = 13.sp)
                     }
@@ -286,7 +285,6 @@ fun LoginScreen(
                     if (!otpRequired && !busy) {
                         TextButton(
                             onClick = { serverForm = false },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
                         ) {
                             Text("← Назад", color = palette.accent, fontSize = 13.sp)
                         }
