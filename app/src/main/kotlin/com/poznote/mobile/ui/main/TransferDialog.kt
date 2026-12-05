@@ -2,7 +2,6 @@ package com.poznote.mobile.ui.main
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,18 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import com.poznote.mobile.ui.components.AppSecondaryButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +42,6 @@ import com.poznote.mobile.data.TransferResult
 import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
-import com.poznote.mobile.ui.theme.selectedSurface
 
 /**
  * Sends a note or a folder to another account of the same Poznote instance.
@@ -74,14 +68,14 @@ fun TransferDialog(
 ) {
     val palette = LocalPoznotePalette.current
     var username by remember { mutableStateOf("") }
-    var selectedId by remember { mutableStateOf<Int?>(null) }
-    var accountsOpen by remember { mutableStateOf(false) }
     var accountQuery by remember { mutableStateOf("") }
+    val accountListScroll = rememberScrollState()
     val visibleAccounts = accounts.filter { account ->
         accountQuery.isBlank() ||
             account.username.contains(accountQuery.trim(), ignoreCase = true) ||
             account.server.contains(accountQuery.trim(), ignoreCase = true)
     }
+    val accountsNeedScroll = visibleAccounts.size > 3
 
     LaunchedEffect(Unit) { vm.prepareTransfer() }
 
@@ -110,7 +104,7 @@ fun TransferDialog(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (result.delivery == "unconfirmed") {
-                            "Копия отправлена. Сервер не подтверждает наличие аккаунта."
+                            "Копия отправлена."
                         } else {
                             "Доставлено."
                         },
@@ -162,54 +156,9 @@ fun TransferDialog(
                             Text("Загрузка аккаунтов…", color = palette.textSecondary)
                         }
                     } else {
-                        if (isAdmin && profiles.isNotEmpty()) {
-                            Box {
-                                OutlinedButton(
-                                    onClick = { accountsOpen = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        selectedId?.let { id -> profiles.firstOrNull { it.id == id }?.username }
-                                            ?: "Выбрать аккаунт",
-                                    )
-                                }
-                                DropdownMenu(expanded = accountsOpen, onDismissRequest = { accountsOpen = false }) {
-                                    profiles.forEach { profile ->
-                                        val isSelected = profile.id == selectedId
-                                        DropdownMenuItem(
-                                            modifier = Modifier.selectedSurface(isSelected, palette.selection),
-                                            text = {
-                                                Text(
-                                                    profile.username,
-                                                    color = if (isSelected) palette.accent else palette.text,
-                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                )
-                                            },
-                                            trailingIcon = {
-                                                if (isSelected) {
-                                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                                                }
-                                            },
-                                            onClick = {
-                                                selectedId = profile.id
-                                                username = profile.username
-                                                accountsOpen = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
-
                         OutlinedTextField(
                             value = username,
-                            onValueChange = {
-                                username = it
-                                selectedId = null
-                            },
+                            onValueChange = { username = it },
                             label = { Text("Имя пользователя") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -219,7 +168,7 @@ fun TransferDialog(
                             when {
                                 !isAdmin -> "Будет отправлена копия. Аккаунт не обязан существовать: сервер это не подтверждает."
                                 profiles.isEmpty() -> "Других аккаунтов нет. Введите имя пользователя."
-                                else -> "Или введите имя вручную."
+                                else -> "Введите имя пользователя вручную."
                             },
                             color = palette.textMuted,
                             fontSize = 11.sp,
@@ -258,37 +207,52 @@ fun TransferDialog(
                             color = palette.textMuted,
                             fontSize = 12.sp,
                         )
-                    }
-                    visibleAccounts.forEach { account ->
-                        Row(
-                            modifier = Modifier
+                    } else {
+                        Column(
+                            Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !sending) { onSendToAccount(account) }
-                                .padding(vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                if (account.isLocal) Icons.Outlined.PhoneAndroid else Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    if (account.isLocal) I18n.translate("Работать локально") else account.username,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    if (account.isLocal) {
-                                        I18n.translate("Заметки на этом телефоне")
+                                .then(
+                                    if (accountsNeedScroll) {
+                                        Modifier
+                                            .heightIn(max = 168.dp)
+                                            .verticalScroll(accountListScroll)
                                     } else {
-                                        account.server.removePrefix("https://").removePrefix("http://").trimEnd('/')
+                                        Modifier
                                     },
-                                    color = palette.textMuted,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                )
+                                ),
+                        ) {
+                            visibleAccounts.forEach { account ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !sending) { onSendToAccount(account) }
+                                        .padding(vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        if (account.isLocal) Icons.Outlined.PhoneAndroid else Icons.Outlined.Person,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            if (account.isLocal) I18n.translate("Работать локально") else account.username,
+                                            fontSize = 13.sp,
+                                        )
+                                        Text(
+                                            if (account.isLocal) {
+                                                I18n.translate("Заметки на этом телефоне")
+                                            } else {
+                                                account.server.removePrefix("https://").removePrefix("http://").trimEnd('/')
+                                            },
+                                            color = palette.textMuted,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -324,12 +288,10 @@ fun TransferDialog(
             if (serverAvailable) {
                 Button(
                     onClick = {
-                        val selected = selectedId?.let { id -> profiles.firstOrNull { it.id == id } }
-                        val id = if (selected != null && username == selected.username) selected.id else null
                         vm.transferToAccount(
                             kind = kind,
                             id = itemId,
-                            userId = id,
+                            userId = null,
                             username = username.trim().takeIf { it.isNotBlank() },
                             mode = "copy",
                         )
