@@ -63,9 +63,9 @@ import com.poznote.mobile.ui.theme.NoteColors
 import java.time.LocalDate
 
 private enum class TaskFilter(val label: String) {
+    ALL("Все"),
     OPEN("Открытые"),
     DONE("Готовые"),
-    ALL("Все"),
     IMPORTANT("Важные"),
     OVERDUE("Просроченные"),
     DATED("Со сроком"),
@@ -77,7 +77,7 @@ private enum class TaskFilter(val label: String) {
 @Composable
 fun TasksScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
-    var filter by rememberSaveable { mutableStateOf(TaskFilter.OPEN) }
+    var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
 
     val allTasks = remember(state.tasks) { state.tasks.flatMap { note -> note.tasks } }
     val completed = remember(allTasks) { allTasks.count { it.completed } }
