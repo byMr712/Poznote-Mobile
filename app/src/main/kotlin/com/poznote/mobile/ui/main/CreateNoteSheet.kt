@@ -1,6 +1,7 @@
 package com.poznote.mobile.ui.main
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -133,13 +134,15 @@ fun CreateNoteSheet(
             )
 
             HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))
-            TextButton(
-                onClick = onDismissRequest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-            ) {
-                Text("Отмена", color = palette.textMuted)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TextButton(
+                    onClick = onDismissRequest,
+                    modifier = Modifier
+                        .fillMaxWidth(0.6f)
+                        .padding(top = 2.dp),
+                ) {
+                    Text("Отмена", color = palette.textMuted)
+                }
             }
             Spacer(Modifier.height(6.dp))
         }

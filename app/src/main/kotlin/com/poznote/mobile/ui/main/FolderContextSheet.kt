@@ -1,6 +1,7 @@
 package com.poznote.mobile.ui.main
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -163,13 +164,15 @@ fun FolderContextSheet(
                 HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))
             }
             item {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                ) {
-                    Text("Отмена", color = palette.textMuted)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth(0.6f)
+                            .padding(top = 2.dp),
+                    ) {
+                        Text("Отмена", color = palette.textMuted)
+                    }
                 }
             }
             item { Spacer(Modifier.height(6.dp)) }

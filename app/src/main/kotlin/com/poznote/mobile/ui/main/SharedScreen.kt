@@ -935,13 +935,15 @@ private fun LinkShareSheet(
                 )
             }
             item {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                ) {
-                    Text("Отмена", color = palette.textMuted)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth(0.6f)
+                            .padding(top = 2.dp),
+                    ) {
+                        Text("Отмена", color = palette.textMuted)
+                    }
                 }
             }
             item { Spacer(Modifier.height(6.dp)) }
