@@ -214,11 +214,40 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val sharedReadOnly = state.sharedWorkspace?.readOnly == true
     val noteScrollKey = "${state.workspace.orEmpty()}|${note.id}"
     var editing by remember(note.id) { mutableStateOf(note.content.isBlank() && !note.locked && !sharedReadOnly) }
-    var title by remember(note.id, note.version) { mutableStateOf(note.heading) }
-    var tags by remember(note.id, note.version) { mutableStateOf(note.tags) }
-    var content by remember(note.id, note.version) { mutableStateOf(note.content) }
-    var folderId by remember(note.id, note.version) { mutableStateOf(note.folderId) }
+    var title by remember(note.id) { mutableStateOf(note.heading) }
+    var tags by remember(note.id) { mutableStateOf(note.tags) }
+    var content by remember(note.id) { mutableStateOf(note.content) }
+    var folderId by remember(note.id) { mutableStateOf(note.folderId) }
     var dirty by remember(note.id) { mutableStateOf(false) }
+
+    // A save response can arrive after the user has typed again. Only take
+    // the server copy when nothing local is unsaved, otherwise the editor
+    // would jump back to the old text and the next keystrokes would land in
+    // the wrong place.
+    LaunchedEffect(note.id, note.version) {
+        if (dirty) return@LaunchedEffect
+        title = note.heading
+        tags = note.tags
+        content = note.content
+        folderId = note.folderId
+    }
+
+    fun saveIfCurrent(
+        snapshotTitle: String,
+        snapshotContent: String,
+        snapshotTags: String,
+        snapshotFolderId: Int?,
+        onSaved: () -> Unit = {},
+    ) {
+        vm.saveNote(note, snapshotTitle, snapshotContent, snapshotTags, snapshotFolderId) { ok ->
+            if (ok && title == snapshotTitle && content == snapshotContent &&
+                tags == snapshotTags && folderId == snapshotFolderId
+            ) {
+                dirty = false
+                onSaved()
+            }
+        }
+    }
     // Counting words on every keystroke is costly for long notes; debounce it.
     val words by produceState(initialValue = 0, content) {
         if (content.isBlank()) {
@@ -400,7 +429,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         if (newContent != content) {
             content = newContent
             dirty = true
-            vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
+            saveIfCurrent(title, newContent, tags, folderId)
         }
     }
     val openTableMenu: (Int, Int, String) -> Unit = { index, startLine, raw ->
@@ -417,7 +446,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         if (newContent != null) {
             content = newContent
             dirty = true
-            vm.saveNote(note, title, newContent, tags, folderId) { ok -> if (ok) dirty = false }
+            saveIfCurrent(title, newContent, tags, folderId)
         } else {
             AppToast.show("Не удалось удалить таблицу")
         }
@@ -427,9 +456,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     LaunchedEffect(title, tags, content, folderId, dirty) {
         if (!dirty) return@LaunchedEffect
         delay(1300)
-        vm.saveNote(note, title, content, tags, folderId) { ok ->
-            if (ok) dirty = false
-        }
+        saveIfCurrent(title, content, tags, folderId)
     }
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
