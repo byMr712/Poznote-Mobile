@@ -83,6 +83,11 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
     val completed = remember(allTasks) { allTasks.count { it.completed } }
     val total = allTasks.size
     val progress = if (total == 0) 0f else completed.toFloat() / total
+    val lists = remember(state.tasks, filter) {
+        state.tasks.mapNotNull { note ->
+            visibleTasksFor(note, filter).takeIf { it.isNotEmpty() }?.let { note to it }
+        }
+    }
 
     Column(
         Modifier
@@ -143,28 +148,39 @@ fun TasksScreen(state: AppUiState, vm: AppViewModel) {
                         icon = Icons.Outlined.CheckCircle,
                     )
                 }
+            } else if (lists.isEmpty()) {
+                item {
+                    AppEmptyState(
+                        title = "Нет задач",
+                        text = "Под выбранный фильтр списков нет.",
+                        icon = Icons.Outlined.CheckCircle,
+                    )
+                }
             }
-            items(state.tasks, key = { "tasknote-${it.id}" }) { note ->
-                val visible = note.tasks.filter {
-                    when (filter) {
-                        TaskFilter.OPEN -> !it.completed
-                        TaskFilter.DONE -> it.completed
-                        TaskFilter.ALL -> true
-                        TaskFilter.IMPORTANT -> it.important || it.priority == "high"
-                        TaskFilter.OVERDUE -> !it.completed && isOverdue(it.dueAt)
-                        TaskFilter.DATED -> !it.dueAt.isNullOrBlank()
-                        TaskFilter.HIGH -> it.priority == "high"
-                        TaskFilter.MEDIUM -> it.priority == "medium"
-                        TaskFilter.LOW -> it.priority == "low"
-                    }
-                }
-                if (visible.isNotEmpty()) {
-                    TaskNoteCard(note, visible, onClickNote = { vm.openNote(note.id) }, vm = vm)
-                }
+            items(lists, key = { "tasknote-${it.first.id}" }) { (note, visible) ->
+                TaskNoteCard(note, visible, onClickNote = { vm.openNote(note.id) }, vm = vm)
             }
         }
     }
 }
+
+/**
+ * "Open" and "Done" describe whole lists: a list stays open while at least one
+ * of its items is unchecked, and becomes done only when every item is checked.
+ * The card keeps all its items, so completed ones remain visible and the
+ * "1 / 3" counter reads naturally.
+ */
+private fun visibleTasksFor(note: TaskNote, filter: TaskFilter): List<TaskItem> = when (filter) {
+    TaskFilter.OPEN -> note.tasks.takeIf { list -> list.any { !it.completed } }
+    TaskFilter.DONE -> note.tasks.takeIf { list -> list.isNotEmpty() && list.all { it.completed } }
+    TaskFilter.ALL -> note.tasks
+    TaskFilter.IMPORTANT -> note.tasks.filter { it.important || it.priority == "high" }
+    TaskFilter.OVERDUE -> note.tasks.filter { !it.completed && isOverdue(it.dueAt) }
+    TaskFilter.DATED -> note.tasks.filter { !it.dueAt.isNullOrBlank() }
+    TaskFilter.HIGH -> note.tasks.filter { it.priority == "high" }
+    TaskFilter.MEDIUM -> note.tasks.filter { it.priority == "medium" }
+    TaskFilter.LOW -> note.tasks.filter { it.priority == "low" }
+}.orEmpty()
 
 @Composable
 private fun TaskNoteCard(note: TaskNote, visible: List<TaskItem>, onClickNote: () -> Unit, vm: AppViewModel) {
