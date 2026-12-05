@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -105,7 +106,6 @@ import androidx.compose.material3.AlertDialog
 import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -571,7 +571,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 }) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = I18n.translate("Меню"), tint = palette.textMuted)
                 }
-                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                AppDropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                     if (!sharedReadOnly) {
                         DropdownMenuItem(
                             text = { Text("Дублировать") },
@@ -1758,7 +1758,7 @@ private fun ReminderDialog(
                     TextButton(onClick = { repeatMenu = true }) {
                         Text(I18n.tr("Повтор: {0}", repeatLabel))
                     }
-                    DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
+                    AppDropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
                         listOf(
                             null to "Не повторять",
                             "1h" to "Каждый час",
@@ -1930,7 +1930,7 @@ private fun FormattingBar(
                     enabled = !locked,
                     onClick = { codeMenu = true },
                 )
-                DropdownMenu(expanded = codeMenu, onDismissRequest = { codeMenu = false }) {
+                AppDropdownMenu(expanded = codeMenu, onDismissRequest = { codeMenu = false }) {
                     DropdownMenuItem(
                         text = { Text("Встроенный код") },
                         leadingIcon = {

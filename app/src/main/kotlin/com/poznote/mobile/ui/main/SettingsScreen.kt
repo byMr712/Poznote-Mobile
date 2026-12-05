@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import com.poznote.mobile.ui.AppToast
 
 import android.widget.Toast
@@ -44,7 +45,6 @@ import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -1449,7 +1449,7 @@ private fun ThemeTargetPicker(
                 modifier = Modifier.size(18.dp),
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { theme ->
                 val isSelected = theme == selected
                 DropdownMenuItem(

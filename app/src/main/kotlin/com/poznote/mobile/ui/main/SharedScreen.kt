@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -53,7 +54,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -196,7 +196,7 @@ fun SharedScreen(state: AppUiState, vm: AppViewModel) {
                             )
                         }
                     }
-                    DropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
+                    AppDropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
                         state.workspaces.forEach { workspace ->
                             val isCurrent = workspace.name == state.workspace
                             DropdownMenuItem(
@@ -401,7 +401,7 @@ private fun LinksTab(state: AppUiState, vm: AppViewModel) {
                     IconButton(onClick = { sortMenu = true }) {
                         Icon(Icons.Outlined.SwapVert, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
                     }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    AppDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }, centerOnAnchor = true) {
                         linkSortOptions.forEach { (id, label) ->
                             val isSelected = sort == id
                             DropdownMenuItem(

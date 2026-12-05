@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import com.poznote.mobile.i18n.I18n
 
 import androidx.compose.foundation.background
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -206,7 +206,7 @@ private fun SpeedDialTile(
                             modifier = Modifier.size(17.dp),
                         )
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Открыть") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },

@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui.main
 
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import com.poznote.mobile.i18n.I18n
 
 import androidx.activity.compose.BackHandler
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -210,7 +210,7 @@ fun KanbanScreen(state: AppUiState, vm: AppViewModel) {
                     IconButton(onClick = { sortMenu = true }) {
                         Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
                     }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    AppDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }, centerOnAnchor = true) {
                         KanbanSort.entries.forEach { mode ->
                             val isSelected = mode == sort
                             DropdownMenuItem(
@@ -546,7 +546,7 @@ private fun KanbanCard(
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = palette.textSubtle, modifier = Modifier.size(16.dp))
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Открыть") },
                             onClick = { menu = false; onOpen(note.id) },

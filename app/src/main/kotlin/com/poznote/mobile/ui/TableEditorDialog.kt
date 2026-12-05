@@ -1,5 +1,6 @@
 package com.poznote.mobile.ui
 
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import com.poznote.mobile.i18n.I18n
 
 import androidx.compose.foundation.BorderStroke
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.GridOn
 import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -235,7 +235,7 @@ fun TableEditorDialog(
                             TableBarButton(Icons.Outlined.DeleteOutline, "Удалить") {
                                 deleteMenu = true
                             }
-                            DropdownMenu(
+                            AppDropdownMenu(
                                 expanded = deleteMenu,
                                 onDismissRequest = { deleteMenu = false },
                             ) {
@@ -272,7 +272,7 @@ fun TableEditorDialog(
                                 "Формулы",
                                 enabled = canFormula,
                             ) { formulaMenu = true }
-                            DropdownMenu(
+                            AppDropdownMenu(
                                 expanded = formulaMenu,
                                 onDismissRequest = { formulaMenu = false },
                             ) {
