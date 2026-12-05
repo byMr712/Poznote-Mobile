@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+
   var HOLD_MS = 750;
   var TABLE_HOLD_MS = 1000;
   var MOVE_PX = 12;
@@ -52,6 +53,10 @@
 
   function attach(element) {
     if (!element || attached.has(element)) return;
+    // CodeMirror's live preview draws widgets inside its editor; a document
+    // level hold handler below covers those, where CodeMirror also handles
+    // touch events.
+    if (element.closest && element.closest('.cm-editor')) return;
     attached.add(element);
     element.setAttribute('data-poznote-longpress', '1');
 
@@ -173,6 +178,7 @@
 
   function attachTable(table) {
     if (!table || table.getAttribute('data-poznote-table-longpress') === '1') return;
+    if (table.closest && table.closest('.cm-editor')) return;
     table.setAttribute('data-poznote-table-longpress', '1');
 
     var timer = null;
@@ -259,6 +265,7 @@
   function attachMermaid(node) {
     if (!node || node.getAttribute('data-poznote-mermaid-longpress') === '1') return;
     if (!node.querySelector('svg')) return;
+    if (node.closest && node.closest('.cm-editor')) return;
     node.setAttribute('data-poznote-mermaid-longpress', '1');
 
     var timer = null;
@@ -324,6 +331,101 @@
       notifyMermaid(node);
     });
   }
+
+  // Hold on a block drawn by CodeMirror's live preview. CodeMirror handles
+  // touch events itself, so these listeners run first, in the capture phase,
+  // and the page's own per-element handlers above skip the editor.
+  var holdTimer = null;
+  var holdTarget = null;
+  var holdClass = '';
+  var holdX = 0;
+  var holdY = 0;
+  var holdFired = false;
+
+  function cancelHold() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    if (holdTarget && holdClass) holdTarget.classList.remove(holdClass);
+    holdTarget = null;
+    holdClass = '';
+    holdFired = false;
+  }
+
+  function notifyBlock(target) {
+    var tag = target.tagName ? target.tagName.toLowerCase() : '';
+    if (tag === 'table') {
+      notifyTable(target);
+    } else if (target.classList && target.classList.contains('mermaid')) {
+      notifyMermaid(target);
+    } else {
+      notify(containerIndex(target));
+    }
+  }
+
+  function beginHold(target, x, y) {
+    cancelHold();
+    var tag = target.tagName ? target.tagName.toLowerCase() : '';
+    var isTable = tag === 'table';
+    var isMermaid = target.classList && target.classList.contains('mermaid');
+    holdClass = isTable ? 'poznnote-table-longpress'
+      : isMermaid ? 'poznnote-mermaid-longpress' : 'poznnote-longpress';
+    holdX = x;
+    holdY = y;
+    holdTarget = target;
+    target.classList.add(holdClass);
+    holdTimer = setTimeout(function () {
+      holdTimer = null;
+      holdFired = true;
+      target.classList.remove(holdClass);
+      notifyBlock(target);
+    }, isTable ? TABLE_HOLD_MS : HOLD_MS);
+  }
+
+  function holdTargetFrom(node) {
+    if (!node || node.nodeType !== 1) return null;
+    if (!node.closest || !node.closest('.cm-editor')) return null;
+    return node.closest('table, .mermaid, .excalidraw-container');
+  }
+
+  document.addEventListener('touchstart', function (event) {
+    if (event.touches.length !== 1) {
+      cancelHold();
+      return;
+    }
+    var target = holdTargetFrom(event.target);
+    if (target) beginHold(target, event.touches[0].clientX, event.touches[0].clientY);
+    else cancelHold();
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchmove', function (event) {
+    if (!holdTimer || event.touches.length !== 1) return;
+    var dx = event.touches[0].clientX - holdX;
+    var dy = event.touches[0].clientY - holdY;
+    if (Math.abs(dx) > MOVE_PX || Math.abs(dy) > MOVE_PX) cancelHold();
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchend', function (event) {
+    if (holdFired) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    cancelHold();
+  }, { capture: true });
+
+  document.addEventListener('touchcancel', cancelHold, { capture: true });
+
+  // A held finger on a drawn block makes the browser open its context menu
+  // (text selection) after about half a second; take that as the hold.
+  document.addEventListener('contextmenu', function (event) {
+    var target = holdTargetFrom(event.target);
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelHold();
+    notifyBlock(target);
+  }, { capture: true });
 
   function scan() {
     var nodes = document.querySelectorAll('.excalidraw-container');

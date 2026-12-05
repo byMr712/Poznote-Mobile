@@ -73,6 +73,7 @@ fun TableEditorDialog(
     onDismiss: () -> Unit,
     onSave: (TableData) -> Unit,
     onDeleteTable: () -> Unit,
+    isNew: Boolean = false,
 ) {
     val palette = LocalPoznotePalette.current
     val normalized = remember(initial) { initial.normalized() }
@@ -162,7 +163,11 @@ fun TableEditorDialog(
                     )
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Таблица", style = MaterialTheme.typography.titleMedium, color = palette.text)
+                        Text(
+                            if (isNew) "Новая таблица" else "Таблица",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.text,
+                        )
                         Text(
                             "${rows.size} × $columns",
                             color = palette.textMuted,
@@ -176,7 +181,7 @@ fun TableEditorDialog(
                             contentColor = palette.onAccent,
                         ),
                         shape = RoundedCornerShape(8.dp),
-                    ) { Text("Сохранить", fontSize = 12.sp) }
+                    ) { Text(if (isNew) "Вставить" else "Сохранить", fontSize = 12.sp) }
                 }
 
                 Surface(
@@ -250,13 +255,15 @@ fun TableEditorDialog(
                                         deleteColumn()
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Удалить таблицу", color = palette.danger) },
-                                    onClick = {
-                                        deleteMenu = false
-                                        onDeleteTable()
-                                    },
-                                )
+                                if (!isNew) {
+                                    DropdownMenuItem(
+                                        text = { Text("Удалить таблицу", color = palette.danger) },
+                                        onClick = {
+                                            deleteMenu = false
+                                            onDeleteTable()
+                                        },
+                                    )
+                                }
                             }
                         }
                         Box {

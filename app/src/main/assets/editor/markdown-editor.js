@@ -30,7 +30,7 @@
     api.createEditor(host, {
       value: value || '',
       readOnly: !!readOnly,
-      livePreview: false,
+      livePreview: true,
       lineWrapping: true,
       placeholder: window.EditorI18n.t('placeholder')
     });

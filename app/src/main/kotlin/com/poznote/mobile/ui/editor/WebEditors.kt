@@ -1,4 +1,4 @@
-﻿package com.poznote.mobile.ui.editor
+package com.poznote.mobile.ui.editor
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -62,6 +62,10 @@ class WebEditorController {
         eval("window.insertText(${JSONObject.quote(text)})")
     }
 
+    fun setContent(value: String) {
+        eval("window.setContent(${JSONObject.quote(value)})")
+    }
+
     fun insertCodeBlock(language: String?) {
         eval("window.insertCodeBlock(${JSONObject.quote(language.orEmpty())})")
     }
@@ -110,6 +114,8 @@ fun MarkdownEditorView(
     onChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
+    onTableLongPress: ((Int, Int, String) -> Unit)? = null,
+    onMermaidLongPress: ((Int, String) -> Unit)? = null,
     sharedWorkspace: String? = null,
     initialScrollFraction: Float = 0f,
     onScrollFractionChanged: ((Float) -> Unit)? = null,
@@ -118,6 +124,8 @@ fun MarkdownEditorView(
     val palette = LocalPoznotePalette.current
     val currentOnChanged by rememberUpdatedState(onChanged)
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
+    val currentTableLongPress by rememberUpdatedState(onTableLongPress)
+    val currentMermaidLongPress by rememberUpdatedState(onMermaidLongPress)
     val currentScroll by rememberUpdatedState(onScrollFractionChanged)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
@@ -127,13 +135,15 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=11",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=18",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
                 sharedWorkspace = sharedWorkspace,
                 onContentChanged = { currentOnChanged(it) },
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
+                onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
+                onMermaidLongPress = { index, source -> currentMermaidLongPress?.invoke(index, source) },
                 onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
@@ -214,7 +224,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=16",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=18",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -293,7 +303,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=15",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=17",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,

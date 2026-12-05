@@ -191,6 +191,7 @@ private data class TableEditorTarget(
     val index: Int,
     val startLine: Int,
     val data: TableData,
+    val isNew: Boolean = false,
 )
 
 private data class MermaidSelection(
@@ -446,6 +447,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         if (newContent != null) {
             content = newContent
             dirty = true
+            if (editing) editor.setContent(newContent)
             saveIfCurrent(title, newContent, tags, folderId)
         } else {
             AppToast.show("Не удалось удалить таблицу")
@@ -976,6 +978,10 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     },
                     modifier = Modifier.fillMaxSize(),
                     onExcalidrawLongPress = { index -> diagramMenuIndex = index },
+                    onTableLongPress = openTableMenu,
+                    onMermaidLongPress = { index, mermaidSource ->
+                        mermaidMenu = MermaidSelection(index, mermaidSource)
+                    },
                     initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
                     onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
@@ -1025,6 +1031,17 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 onAction = { editor.format(it) },
                 onCodeBlock = { language -> editor.insertCodeBlock(language) },
                 onInlineCode = { editor.insertInlineCode() },
+                onTable = {
+                    tableEditor = TableEditorTarget(
+                        index = -1,
+                        startLine = -1,
+                        data = TableData(
+                            rows = List(3) { List(2) { "" } },
+                            alignments = List(2) { "" },
+                        ),
+                        isNew = true,
+                    )
+                },
                 onAttach = { uploadLauncher.launch(arrayOf("*/*")) },
                 onImage = { uploadLauncher.launch(arrayOf("image/*")) },
             )
@@ -1171,23 +1188,41 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             initial = target.data,
             onDismiss = { tableEditor = null },
             onSave = { updated ->
-                val newContent = when {
-                    note.type == "markdown" && target.startLine >= 0 ->
-                        MarkdownTableTools.replaceAt(content, target.startLine, target.index, updated)
-                    else -> HtmlTableTools.replaceAt(content, target.index, updated)
-                }
-                if (newContent == null) {
-                    AppToast.show("Не удалось изменить таблицу")
-                } else if (newContent != content) {
-                    content = newContent
-                    dirty = true
+                if (target.isNew) {
+                    val table = if (note.type == "markdown") {
+                        MarkdownTableTools.renderMarkdown(updated)
+                    } else {
+                        HtmlTableTools.render(updated)
+                    }
+                    if (table.isNotBlank()) {
+                        if (note.type == "markdown") {
+                            editor.insertText("\n" + table + "\n")
+                        } else {
+                            content = content.trimEnd() + "\n\n" + table + "\n"
+                            dirty = true
+                        }
+                    }
+                } else {
+                    val newContent = when {
+                        note.type == "markdown" && target.startLine >= 0 ->
+                            MarkdownTableTools.replaceAt(content, target.startLine, target.index, updated)
+                        else -> HtmlTableTools.replaceAt(content, target.index, updated)
+                    }
+                    if (newContent == null) {
+                        AppToast.show("Не удалось изменить таблицу")
+                    } else if (newContent != content) {
+                        content = newContent
+                        dirty = true
+                        if (editing && note.type == "markdown") editor.setContent(newContent)
+                    }
                 }
                 tableEditor = null
             },
             onDeleteTable = {
                 tableEditor = null
-                deleteTableAt(target)
+                if (!target.isNew) deleteTableAt(target)
             },
+            isNew = target.isNew,
         )
     }
 
@@ -1563,7 +1598,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 )
                 DiagramActionRow(Icons.Outlined.OpenInFull, "Увеличить", palette.text) {
                     mermaidMenu = null
-                    previewController.eval(
+                    (if (editing) editor else previewController).eval(
                         "window.openMermaidViewer(${JSONObject.quote(selection.source)})",
                     )
                 }
@@ -1611,6 +1646,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         if (updated != content) {
                             content = updated
                             dirty = true
+                            if (editing && note.type == "markdown") editor.setContent(updated)
                         }
                         mermaidEditor = null
                     },
@@ -1833,6 +1869,7 @@ private fun FormattingBar(
     onAction: (String) -> Unit,
     onCodeBlock: (String?) -> Unit,
     onInlineCode: () -> Unit,
+    onTable: () -> Unit,
     onAttach: () -> Unit,
     onImage: () -> Unit,
 ) {
@@ -1992,6 +2029,14 @@ private fun FormattingBar(
                         },
                     )
                 }
+            }
+            if (isMarkdown) {
+                ToolbarIcon(
+                    icon = Icons.Outlined.GridOn,
+                    label = "Таблица",
+                    enabled = !locked,
+                    onClick = onTable,
+                )
             }
             ToolbarIcon(
                 icon = Icons.Outlined.Image,

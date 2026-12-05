@@ -82,6 +82,9 @@ object MarkdownTableTools {
         return (prefix + suffix).joinToString("\n")
     }
 
+    /** The Markdown source of a table, used when one is created from a toolbar. */
+    fun renderMarkdown(data: TableData): String = render(data)?.joinToString("\n").orEmpty()
+
     private fun isTableStart(lines: List<String>, index: Int): Boolean {
         if (index !in lines.indices || index + 1 !in lines.indices) return false
         if (!lines[index].contains("|")) return false
