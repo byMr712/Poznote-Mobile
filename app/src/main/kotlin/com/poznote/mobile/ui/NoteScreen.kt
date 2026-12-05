@@ -618,7 +618,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                         )
                     }
                     if ((note.type == "note" || note.type == "markdown") &&
-                        (state.localMode || state.serverFeatures.noteConversion) &&
+                        (state.serverFeatures.noteConversion) &&
                         state.sharedWorkspace == null
                     ) {
                         DropdownMenuItem(

@@ -424,7 +424,7 @@ fun NotesScreen(
                     onCreateNote = { type -> vm.createNote(type, null) },
                     onOpenTemplates = { vm.openTemplates() },
                     onCreateFolder = { showFolderDialog = true },
-                    showRichText = state.localMode || state.serverFeatures.richTextNotes,
+                    showRichText = state.serverFeatures.richTextNotes,
                 )
             }
         }

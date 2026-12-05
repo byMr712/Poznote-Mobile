@@ -168,8 +168,43 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // First public schema. The app has not been released yet, so there are
-        // no older local databases to migrate.
+        if (oldVersion < 2) convertRichTextNotesToMarkdown(db)
+    }
+
+    /**
+     * Local mode now follows Poznote 7: every text note is Markdown. Notes and
+     * versions saved by the old rich-text editor are converted once, so an
+     * existing local account opens with the same model as a 7.x server.
+     */
+    private fun convertRichTextNotesToMarkdown(db: SQLiteDatabase) {
+        val notes = mutableListOf<Pair<Int, String>>()
+        db.rawQuery("SELECT id, content FROM notes WHERE type IN ('note', 'html')", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                notes.add(cursor.getInt(0) to cursor.getString(1).orEmpty())
+            }
+        }
+        notes.forEach { (id, html) ->
+            db.execSQL(
+                "UPDATE notes SET type = 'markdown', content = ? WHERE id = ?",
+                arrayOf<Any?>(HtmlToMarkdown.convert(html), id),
+            )
+        }
+
+        val snapshots = mutableListOf<Pair<String, String>>()
+        db.rawQuery(
+            "SELECT snapshot_key, content FROM snapshots WHERE type IN ('note', 'html')",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                snapshots.add(cursor.getString(0) to cursor.getString(1).orEmpty())
+            }
+        }
+        snapshots.forEach { (key, html) ->
+            db.execSQL(
+                "UPDATE snapshots SET type = 'markdown', content = ? WHERE snapshot_key = ?",
+                arrayOf<Any?>(HtmlToMarkdown.convert(html), key),
+            )
+        }
     }
 
     fun <T> transaction(block: () -> T): T {
@@ -1433,6 +1468,9 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
                     )
                 }
                 runCatching { db.execSQL("DELETE FROM main.sqlite_sequence") }
+                // A backup made before the Markdown-only model can still hold
+                // rich-text notes; convert them as a 7.x restore does.
+                convertRichTextNotesToMarkdown(db)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -1773,6 +1811,6 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val LOCAL_SERVER_ROOT = "http://poznote.local"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }

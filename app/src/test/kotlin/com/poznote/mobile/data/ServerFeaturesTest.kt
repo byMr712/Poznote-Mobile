@@ -1,5 +1,6 @@
 package com.poznote.mobile.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,5 +44,17 @@ class ServerFeaturesTest {
         assertTrue(features.noteConversion)
         assertFalse(features.sharedWorkspaceApi)
         assertTrue(features.defaultNoteType == "note")
+    }
+
+    @Test
+    fun localModeFollowsPoznote7WithoutServerApis() {
+        val features = ServerFeatures.local
+        assertFalse(features.richTextNotes)
+        assertFalse(features.noteConversion)
+        assertEquals("markdown", features.defaultNoteType)
+        assertFalse(features.sharedWorkspaceApi)
+        assertFalse(features.workspaceSharesApi)
+        assertFalse(features.sharedItemContentApi)
+        assertFalse(features.kanbanFields)
     }
 }

@@ -23,6 +23,22 @@ data class ServerFeatures(
     val defaultNoteType: String get() = if (richTextNotes) "note" else "markdown"
 
     companion object {
+        /**
+         * Local mode follows Poznote 7: every text note is Markdown, there is
+         * nothing to convert to HTML, and account-scoped server features stay
+         * off. Kanban completion remains local, so it is not a server field.
+         */
+        val local: ServerFeatures = ServerFeatures(
+            major = 7,
+            version = null,
+            richTextNotes = false,
+            noteConversion = false,
+            sharedWorkspaceApi = false,
+            workspaceSharesApi = false,
+            sharedItemContentApi = false,
+            kanbanFields = false,
+        )
+
         fun from(version: String?): ServerFeatures {
             val text = version?.trim().orEmpty()
             val major = Regex("""^v?(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull()
@@ -43,4 +59,4 @@ data class ServerFeatures(
 }
 
 val AppUiState.serverFeatures: ServerFeatures
-    get() = ServerFeatures.from(serverVersion)
+    get() = if (localMode) ServerFeatures.local else ServerFeatures.from(serverVersion)

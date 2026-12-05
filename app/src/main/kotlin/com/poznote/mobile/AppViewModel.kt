@@ -31,6 +31,7 @@ import com.poznote.mobile.data.DirectoryProfile
 import com.poznote.mobile.data.Folder
 import com.poznote.mobile.data.GitSyncStatus
 import com.poznote.mobile.data.GraphEdge
+import com.poznote.mobile.data.HtmlToMarkdown
 import com.poznote.mobile.data.GraphFolder
 import com.poznote.mobile.data.GraphNode
 import com.poznote.mobile.data.GraphResponse
@@ -3041,9 +3042,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val folderId = localStore.ensureFolderPath(workspace, segments, folderCache)
-        val content = localizeImportedAttachmentUrls(
-            if (type == "note") archiveHtmlBody(text) else text,
-        )
+        // Local mode follows Poznote 7: an imported HTML note becomes Markdown.
+        val rawContent = if (type == "note") {
+            type = "markdown"
+            HtmlToMarkdown.convert(archiveHtmlBody(text))
+        } else {
+            text
+        }
+        val content = localizeImportedAttachmentUrls(rawContent)
         val note = localStore.createImportedNote(
             workspace = workspace,
             type = type,
@@ -6454,7 +6460,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun effectiveNoteType(type: String): String =
-        if (!_state.value.localMode && type == "note" && !_state.value.serverFeatures.richTextNotes) "markdown" else type
+        if (type == "note" && !_state.value.serverFeatures.richTextNotes) "markdown" else type
 
     private fun blockSharedReadOnly(): Boolean {
         if (_state.value.sharedWorkspace?.readOnly != true) return false

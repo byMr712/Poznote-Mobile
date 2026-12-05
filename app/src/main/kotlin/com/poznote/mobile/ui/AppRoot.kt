@@ -273,7 +273,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             reminderUnread = state.reminderUnread + state.unreadWorkspaceShares.size,
             mentionUnread = if (SHOW_SHARED_COLLABORATION) state.mentionsOpen else 0,
             localMode = state.localMode,
-            showRichText = state.localMode || state.serverFeatures.richTextNotes,
+            showRichText = state.serverFeatures.richTextNotes,
             canCreate = state.sharedWorkspace?.readOnly != true,
             onSelect = {
                 focusManager.clearFocus()
@@ -292,7 +292,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
             },
             onAccounts = { showAccounts = true },
             onCreateNote = {
-                vm.createNote(if (state.localMode) "note" else state.serverFeatures.defaultNoteType, null)
+                vm.createNote(state.serverFeatures.defaultNoteType, null)
             },
             onCreateNoteType = { vm.createNote(it, null) },
             onOpenTemplates = {
