@@ -25,6 +25,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,11 +88,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.MainActivity
@@ -291,7 +302,7 @@ fun NotesScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                DropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
+                CenteredDropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
                     state.workspaces.forEach { workspace ->
                         val isCurrent = workspace.name == state.workspace
                         DropdownMenuItem(
@@ -1551,5 +1562,77 @@ private fun shareFolderFile(context: Context, file: File) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "Сохранить или поделиться"))
+    }
+}
+
+/** Places a dropdown below its anchor, centred on the anchor's horizontal middle. */
+private class CenteredBelowAnchorPositionProvider(
+    private val margin: Int,
+    private val gap: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val centered = anchorBounds.center.x - popupContentSize.width / 2
+        val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
+        val x = centered.coerceIn(margin, maxX)
+
+        val below = anchorBounds.bottom + gap
+        val above = anchorBounds.top - popupContentSize.height - gap
+        val fitsBelow = below + popupContentSize.height + margin <= windowSize.height
+        val maxY = (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin)
+        val y = (if (fitsBelow) below else above).coerceIn(margin, maxY)
+
+        return IntOffset(x, y)
+    }
+}
+
+/**
+ * A dropdown panel that stays centred under the control that opened it
+ * instead of growing to the right. Used by the workspace switcher.
+ */
+@Composable
+private fun CenteredDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!expanded) return
+    val palette = LocalPoznotePalette.current
+    val density = LocalDensity.current
+    val margin = with(density) { 12.dp.roundToPx() }
+    val gap = with(density) { 4.dp.roundToPx() }
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val maxHeight = with(density) {
+        if (windowHeight > 0) {
+            (windowHeight - 2 * margin).toDp().coerceAtLeast(120.dp)
+        } else {
+            480.dp
+        }
+    }
+    val provider = remember(margin, gap) { CenteredBelowAnchorPositionProvider(margin, gap) }
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = palette.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = 3.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                content = content,
+            )
+        }
     }
 }
