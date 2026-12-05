@@ -1054,11 +1054,12 @@ private fun openShareUrl(context: Context, server: String?, url: String?) {
 private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val context = LocalContext.current
+    val visibleMentions = state.mentions.filterNot { it.handled }
 
     when {
         state.mentionsLoading && state.mentions.isEmpty() -> LoadingBox()
         state.mentionsError != null && state.mentions.isEmpty() -> ErrorBox(state.mentionsError) { vm.loadMentions() }
-        state.mentions.isEmpty() -> EmptyBox(
+        visibleMentions.isEmpty() -> EmptyBox(
             icon = Icons.Outlined.AlternateEmail,
             title = "Тебя пока не упоминают",
             text = I18n.tr(
@@ -1071,10 +1072,11 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 28.dp),
             ) {
-                items(state.mentions, key = { "${it.ownerUserId}-${it.noteId}" }) { mention ->
+                items(visibleMentions, key = { "${it.ownerUserId}-${it.noteId}" }) { mention ->
                     MentionCard(
                         mention = mention,
-                        onHandled = { vm.setMentionHandled(mention, !mention.handled) },
+                        currentUsername = state.session?.username,
+                        onHandled = { vm.setMentionHandled(mention, true) },
                         onOpen = {
                             if (state.serverFeatures.sharedWorkspaceApi && !mention.workspace.isNullOrBlank()) {
                                 vm.openMention(mention)
@@ -1090,8 +1092,26 @@ private fun MentionsTab(state: AppUiState, vm: AppViewModel) {
 }
 
 @Composable
-private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> Unit) {
+private fun MentionCard(
+    mention: Mention,
+    currentUsername: String?,
+    onHandled: () -> Unit,
+    onOpen: () -> Unit,
+) {
     val palette = LocalPoznotePalette.current
+    val excerpt = mention.excerpt
+        ?.takeIf { it.isNotBlank() }
+        ?.let { text ->
+            val name = currentUsername?.trim().orEmpty()
+            if (name.isBlank()) {
+                text
+            } else {
+                text.replace(Regex("(?i)@${Regex.escape(name)}\\b"), "")
+                    .replace(Regex("\\s{2,}"), " ")
+                    .trim()
+            }
+        }
+        ?.takeIf { it.isNotBlank() }
     Column(Modifier.fillMaxWidth()) {
         AppContentRow(
             title = mention.title.ifBlank { "Без названия" },
@@ -1109,21 +1129,18 @@ private fun MentionCard(mention: Mention, onHandled: () -> Unit, onOpen: () -> U
                         "${mention.count} ${pluralMentions(mention.count)}",
                         color = palette.accent,
                         fontSize = 9.sp,
-                        modifier = Modifier
-                            .background(palette.accentSoft, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                 }
                 TextButton(onClick = onHandled) {
                     Text(
-                        if (mention.handled) "Вернуть" else "Обработать",
+                        "Прочитано",
                         fontSize = 11.sp,
-                        color = if (mention.handled) palette.textMuted else palette.accent,
+                        color = palette.accent,
                     )
                 }
             },
         )
-        mention.excerpt?.takeIf { it.isNotBlank() }?.let { excerpt ->
+        excerpt?.let { excerpt ->
             Text(
                 excerpt,
                 color = palette.textSubtle,
@@ -1159,7 +1176,7 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                 if (receivedNotes.isNotEmpty()) {
                     item {
                         AppSectionHeader(
-                            title = "Полученные",
+                            title = "Заметки",
                             icon = Icons.Outlined.Inbox,
                             count = receivedNotes.size,
                         )
@@ -1197,7 +1214,7 @@ private fun SharedTab(state: AppUiState, vm: AppViewModel) {
                 if (state.sharedWorkspaces.isNotEmpty()) {
                     item {
                         AppSectionHeader(
-                            title = "Рабочие пространства",
+                            title = "Пространства",
                             icon = Icons.Outlined.Group,
                             count = state.sharedWorkspaces.size,
                         )

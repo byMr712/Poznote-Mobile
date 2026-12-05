@@ -86,27 +86,34 @@ fun AppRoot(vm: AppViewModel) {
             onSwitchAccount = { vm.switchAccount(it) },
             onCancel = if (state.addingAccount) vm::cancelAddAccount else null,
         )
-        state.selectedNote != null -> Box(Modifier.fillMaxSize()) {
-            key(state.noteReloadKey) { NoteScreen(state, vm) }
-            if (state.excalidraw != null) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        else -> Box(Modifier.fillMaxSize()) {
+            // Keep the list, board or viewer composed underneath the note: its
+            // LazyColumn scroll position, expanded folders, search query and
+            // landing page survive opening a note and come back unchanged.
+            when {
+                state.sharedViewer != null -> SharedViewerScreen(state, vm)
+                state.boardFolderId != null -> KanbanScreen(state, vm)
+                state.draftsOpen -> DraftsScreen(state, vm)
+                else -> MainShell(state, vm)
+            }
+            if (state.selectedNote != null) {
+                key(state.noteReloadKey) { NoteScreen(state, vm) }
+                if (state.excalidraw != null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                    }
                                 }
-                            }
-                        },
-                )
-                ExcalidrawScreen(state, vm)
+                            },
+                    )
+                    ExcalidrawScreen(state, vm)
+                }
             }
         }
-        state.sharedViewer != null -> SharedViewerScreen(state, vm)
-        state.boardFolderId != null -> KanbanScreen(state, vm)
-        state.draftsOpen -> DraftsScreen(state, vm)
-        else -> MainShell(state, vm)
     }
     if (state.restored && !state.security.locked) {
         state.appUpdate.prompt?.let { release ->
@@ -221,7 +228,12 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         }
     }
 
-    LaunchedEffect(Unit) { if (SHOW_SHARED_COLLABORATION) vm.loadMentions() }
+    LaunchedEffect(state.session?.server, state.session?.username) {
+        if (SHOW_SHARED_COLLABORATION) {
+            vm.loadMentions()
+            vm.loadSharedWithMe()
+        }
+    }
 
     LaunchedEffect(state.localMode) {
         if (state.localMode && destination == Destination.SHARED) destination = Destination.NOTES
@@ -258,7 +270,7 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
         IconRail(
             destination = destination,
             theme = state.theme,
-            reminderUnread = state.reminderUnread,
+            reminderUnread = state.reminderUnread + state.unreadWorkspaceShares.size,
             mentionUnread = if (SHOW_SHARED_COLLABORATION) state.mentionsOpen else 0,
             localMode = state.localMode,
             showRichText = state.localMode || state.serverFeatures.richTextNotes,

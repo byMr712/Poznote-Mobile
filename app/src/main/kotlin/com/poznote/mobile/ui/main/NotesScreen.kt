@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -252,13 +253,13 @@ fun NotesScreen(
             .fillMaxSize()
             .background(palette.surfaceAlt),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(top = 10.dp, bottom = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box {
+            Box(Modifier.padding(horizontal = 12.dp)) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -266,7 +267,7 @@ fun NotesScreen(
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = state.workspace ?: "Пространство",
                             style = MaterialTheme.typography.headlineSmall,
@@ -274,11 +275,13 @@ fun NotesScreen(
                             color = palette.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                         )
                         Text(
                             text = Plurals.notes(state.notes.size),
                             color = palette.textSubtle,
                             fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
                         )
                     }
                     Icon(
@@ -366,42 +369,53 @@ fun NotesScreen(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenGraph) {
-                Icon(Icons.Outlined.Hub, contentDescription = I18n.translate("Граф заметок"), tint = palette.textMuted)
-            }
-            Box {
-                IconButton(onClick = { sortMenu = true }) {
-                    Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onOpenGraph) {
+                    Icon(Icons.Outlined.Hub, contentDescription = I18n.translate("Граф заметок"), tint = palette.textMuted)
                 }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    noteSortOptions.forEach { (mode, label) ->
-                        val isSelected = mode == state.sortMode
-                        DropdownMenuItem(
-                            modifier = Modifier.selectedSurface(isSelected, palette.selection),
-                            text = {
-                                Text(
-                                    label,
-                                    color = if (isSelected) palette.accent else palette.text,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            },
-                            trailingIcon = {
-                                if (isSelected) {
-                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
-                                }
-                            },
-                            onClick = {
-                                sortMenu = false
-                                vm.setSortMode(mode)
-                            },
-                        )
+                Box {
+                    IconButton(onClick = { sortMenu = true }) {
+                        Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
+                    }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        noteSortOptions.forEach { (mode, label) ->
+                            val isSelected = mode == state.sortMode
+                            DropdownMenuItem(
+                                modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                                text = {
+                                    Text(
+                                        label,
+                                        color = if (isSelected) palette.accent else palette.text,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                    }
+                                },
+                                onClick = {
+                                    sortMenu = false
+                                    vm.setSortMode(mode)
+                                },
+                            )
+                        }
                     }
                 }
-            }
-            if (!sharedReadOnly) {
-                IconButton(onClick = { createMenu = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
+                if (!sharedReadOnly) {
+                    IconButton(onClick = { createMenu = true }) {
+                        Icon(Icons.Outlined.Add, contentDescription = I18n.translate("Создать"), tint = palette.accent)
+                    }
+                }
+                IconButton(onClick = { vm.refresh() }) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
                 }
             }
             if (createMenu && !sharedReadOnly) {
@@ -412,9 +426,6 @@ fun NotesScreen(
                     onCreateFolder = { showFolderDialog = true },
                     showRichText = state.localMode || state.serverFeatures.richTextNotes,
                 )
-            }
-            IconButton(onClick = { vm.refresh() }) {
-                Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
             }
         }
 
@@ -611,6 +622,7 @@ fun NotesScreen(
             isOffline = note.id in state.offlineNoteIds,
             localMode = state.localMode,
             readOnly = sharedReadOnly,
+            sharedWorkspace = state.sharedWorkspace != null,
             onDismiss = { contextNote = null },
             onOpen = {
                 contextNote = null

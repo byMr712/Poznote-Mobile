@@ -155,6 +155,10 @@ class SessionStore(context: Context) {
             .apply()
     }
 
+    var seenWorkspaceShares: Set<String>
+        get() = prefs.getStringSet("seen_workspace_shares", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("seen_workspace_shares", value.toSet()).apply()
+
     var theme: AppTheme
         get() = AppTheme.fromName(prefs.getString("theme", null))
         set(value) = prefs.edit().putString("theme", value.name).apply()

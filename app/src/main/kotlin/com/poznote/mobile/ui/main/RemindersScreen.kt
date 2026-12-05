@@ -8,20 +8,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,18 +26,23 @@ import com.poznote.mobile.i18n.I18n
 import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
+import com.poznote.mobile.data.ReminderNotification
+import com.poznote.mobile.data.SharedWorkspace
+import com.poznote.mobile.data.serverFeatures
 import com.poznote.mobile.ui.components.AppEmptyState
 import com.poznote.mobile.ui.components.AppScreenHeader
-import com.poznote.mobile.data.ReminderNotification
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.util.DiaryDates
@@ -50,10 +51,17 @@ import com.poznote.mobile.util.Plurals
 @Composable
 fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
-    LaunchedEffect(Unit) { vm.loadReminders() }
+    LaunchedEffect(Unit) {
+        vm.loadReminders()
+        vm.loadSharedWithMe()
+    }
+    var confirmClear by remember { mutableStateOf(false) }
 
-    val fired = state.reminders.filter { it.state == "fired" }
-    val upcoming = state.reminders.filter { it.state == "upcoming" }
+    // "Прочитано" removes the card, so only unread entries are listed.
+    val fired = state.reminders.filter { it.state == "fired" && !it.isRead }
+    val upcoming = state.reminders.filter { it.state == "upcoming" && !it.isRead }
+    val workspaceShares = state.unreadWorkspaceShares
+    val unread = state.reminderUnread + workspaceShares.size
 
     Column(
         Modifier
@@ -63,8 +71,8 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
         Column(Modifier.fillMaxWidth()) {
             AppScreenHeader(
                 title = "Напоминания",
-                subtitle = if (state.reminderUnread > 0) {
-                    Plurals.unread(state.reminderUnread)
+                subtitle = if (unread > 0) {
+                    Plurals.unread(unread)
                 } else {
                     "Всё прочитано"
                 },
@@ -81,17 +89,17 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
                     Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
                 }
                 if (fired.isNotEmpty()) {
-                    TextButton(onClick = vm::dismissAllReminders) {
-                        Text("Скрыть все", color = palette.textMuted, fontSize = 12.sp)
+                    TextButton(onClick = { confirmClear = true }) {
+                        Text("Очистить все", color = palette.textMuted, fontSize = 12.sp)
                     }
                 }
             }
         }
 
-        if (state.reminders.isEmpty()) {
+        if (fired.isEmpty() && upcoming.isEmpty() && workspaceShares.isEmpty()) {
             AppEmptyState(
-                title = "Напоминаний нет",
-                text = "Поставь напоминание в меню заметки — оно появится здесь и придёт уведомлением.",
+                title = "Оповещений нет",
+                text = "Здесь появятся напоминания и пространства, которыми с вами поделились.",
                 icon = Icons.Outlined.Notifications,
             )
         } else {
@@ -100,8 +108,28 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (workspaceShares.isNotEmpty()) {
+                    item { SectionLabel("Общие пространства") }
+                    items(workspaceShares, key = { "shared-workspace-${it.ownerId}-${it.workspace}" }) { share ->
+                        WorkspaceShareCard(
+                            share = share,
+                            onOpen = {
+                                vm.markWorkspaceShareSeen(share)
+                                val ownerId = share.ownerId
+                                if (state.serverFeatures.sharedWorkspaceApi && ownerId != null && ownerId > 0) {
+                                    vm.openSharedWorkspace(
+                                        ownerId = ownerId,
+                                        ownerName = share.ownerName,
+                                        workspace = share.workspace,
+                                        readOnly = share.readOnly,
+                                    )
+                                }
+                            },
+                            onRead = { vm.markWorkspaceShareSeen(share) },
+                        )
+                    }
+                }
                 if (fired.isNotEmpty()) {
-                    item { SectionLabel("Сработавшие") }
                     items(fired, key = { "fired-${it.id}" }) { item ->
                         ReminderCard(
                             item = item,
@@ -110,7 +138,6 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
                                 item.noteId?.let(vm::openNote)
                             },
                             onRead = { vm.markReminderRead(item.id) },
-                            onDismiss = { vm.dismissReminder(item.id) },
                         )
                     }
                 }
@@ -121,12 +148,30 @@ fun RemindersScreen(state: AppUiState, vm: AppViewModel) {
                             item = item,
                             onOpen = { item.noteId?.let(vm::openNote) },
                             onRead = { vm.markReminderRead(item.id) },
-                            onDismiss = { vm.dismissReminder(item.id) },
                         )
                     }
                 }
             }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Очистить все?") },
+            text = { Text("Все оповещения будут удалены.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    vm.dismissAllReminders()
+                }) {
+                    Text("Очистить", color = palette.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Отмена") }
+            },
+        )
     }
 }
 
@@ -143,11 +188,64 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
+private fun WorkspaceShareCard(
+    share: SharedWorkspace,
+    onOpen: () -> Unit,
+    onRead: () -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    PoznoteSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+    ) {
+        Row(
+            Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Outlined.Group,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "С вами поделились пространством",
+                    color = palette.textMuted,
+                    fontSize = 10.sp,
+                )
+                Text(
+                    share.workspace,
+                    color = palette.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(
+                        share.ownerName?.let { "@$it" },
+                        if (share.readOnly) "только чтение" else null,
+                    ).joinToString(" · "),
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            TextButton(onClick = onRead) {
+                Text("Прочитано", color = palette.accent, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReminderCard(
     item: ReminderNotification,
     onOpen: () -> Unit,
     onRead: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
     PoznoteSurface(
@@ -195,13 +293,8 @@ private fun ReminderCard(
                     )
                 }
             }
-            if (!item.isRead && item.state == "fired") {
-                IconButton(onClick = onRead) {
-                    Icon(Icons.Outlined.Check, contentDescription = I18n.translate("Прочитано"), tint = palette.success)
-                }
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Outlined.Close, contentDescription = I18n.translate("Скрыть"), tint = palette.textSubtle)
+            TextButton(onClick = onRead) {
+                Text("Прочитано", color = palette.accent, fontSize = 11.sp)
             }
         }
     }

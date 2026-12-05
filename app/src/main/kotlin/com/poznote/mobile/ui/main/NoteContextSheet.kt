@@ -53,6 +53,7 @@ fun NoteContextSheet(
     isOffline: Boolean,
     localMode: Boolean = false,
     readOnly: Boolean = false,
+    sharedWorkspace: Boolean = false,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
@@ -104,7 +105,7 @@ fun NoteContextSheet(
                     )
                 }
             }
-            if (!localMode) {
+            if (!localMode && !sharedWorkspace) {
                 item {
                     NoteContextRow(
                         if (isOffline) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
@@ -118,10 +119,12 @@ fun NoteContextSheet(
                 item { HorizontalDivider(color = palette.borderLight) }
                 item { NoteContextRow(Icons.Outlined.ContentCopy, "Дублировать", onClick = onDuplicate) }
                 item { NoteContextRow(Icons.AutoMirrored.Outlined.DriveFileMove, "Переместить заметку", onClick = onMove) }
-                item { NoteContextRow(Icons.AutoMirrored.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
-                item { NoteContextRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
-                item { HorizontalDivider(color = palette.borderLight) }
-                item { NoteContextRow(Icons.Outlined.Archive, "В архив", onClick = onArchive) }
+                if (!sharedWorkspace) {
+                    item { NoteContextRow(Icons.AutoMirrored.Outlined.Send, "Отправить на другой аккаунт", onClick = onTransfer) }
+                    item { NoteContextRow(Icons.Outlined.Share, "Поделиться", onClick = onShare) }
+                    item { HorizontalDivider(color = palette.borderLight) }
+                    item { NoteContextRow(Icons.Outlined.Archive, "В архив", onClick = onArchive) }
+                }
                 item {
                     NoteContextRow(
                         Icons.Outlined.DeleteOutline,

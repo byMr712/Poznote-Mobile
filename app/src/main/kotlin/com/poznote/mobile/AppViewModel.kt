@@ -263,6 +263,7 @@ data class AppUiState(
     val selectedReminder: NoteReminder? = null,
     val reminders: List<ReminderNotification> = emptyList(),
     val reminderUnread: Int = 0,
+    val seenWorkspaceShares: Set<String> = emptySet(),
     val remindersLoading: Boolean = false,
     val pendingNoteId: Int? = null,
     val snapshots: List<Snapshot> = emptyList(),
@@ -348,6 +349,14 @@ data class AppUiState(
     val tools: ServerToolsState = ServerToolsState(),
 ) {
     val isLoggedIn: Boolean get() = session != null
+    val unreadWorkspaceShares: List<SharedWorkspace>
+        get() {
+            val current = session ?: return emptyList()
+            return sharedWorkspaces.filter { share ->
+                val owner = share.ownerId ?: return@filter true
+                "${current.server}|${current.username}|$owner|${share.workspace}" !in seenWorkspaceShares
+            }
+        }
     val activeTheme: AppTheme
         get() = when (theme) {
             AppTheme.SYSTEM -> if (systemDark) nightTheme else dayTheme
@@ -414,6 +423,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             kanbanCompleted = store.kanbanCompleted.associateWith { true },
             pinnedFolders = store.pinnedFolders,
             favoriteFolders = store.favoriteFolders,
+            seenWorkspaceShares = store.seenWorkspaceShares,
             restored = false,
         ),
     )
@@ -3331,6 +3341,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             serverLanguage = server,
             lastServer = lastServer,
             lastUsername = lastUsername,
+            seenWorkspaceShares = store.seenWorkspaceShares,
         )
         _state.update { it.copy(accounts = buildAccounts()) }
     }
@@ -5215,6 +5226,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             loadWorkspace(target, initial = false)
             openNote(note.id)
         }
+    }
+
+    /** Marks a workspace shared with this account as acknowledged in the bell. */
+    fun markWorkspaceShareSeen(share: SharedWorkspace) {
+        val current = _state.value.session ?: return
+        val owner = share.ownerId ?: return
+        val key = "${current.server}|${current.username}|$owner|${share.workspace}"
+        val seen = store.seenWorkspaceShares + key
+        store.seenWorkspaceShares = seen
+        _state.update { it.copy(seenWorkspaceShares = seen) }
     }
 
     fun loadSharedWithMe() {
