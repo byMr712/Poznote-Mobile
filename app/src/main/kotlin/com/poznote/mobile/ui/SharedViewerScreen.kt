@@ -141,6 +141,8 @@ private fun SharedNoteViewer(
                     serverRoot = serverRoot,
                     authHeader = authHeader,
                     userId = state.session?.userId,
+                    codeLineNumbers = state.codeBlockLineNumbers,
+                    codeWordWrap = state.codeBlockWordWrap,
                     modifier = Modifier.fillMaxSize(),
                     scrollKey = note.id,
                 )

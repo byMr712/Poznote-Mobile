@@ -216,6 +216,8 @@ data class AppUiState(
     val dayTheme: AppTheme = AppTheme.SEPIA,
     val nightTheme: AppTheme = AppTheme.BLACK,
     val serverTheme: AppTheme = AppTheme.SEPIA,
+    val codeBlockLineNumbers: Boolean = false,
+    val codeBlockWordWrap: Boolean = true,
     val appUpdate: AppUpdateState = AppUpdateState(),
     val cacheSync: CacheSyncState = CacheSyncState(),
     val autoSyncAllCache: Boolean = false,
@@ -417,6 +419,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             dayTheme = store.dayTheme,
             nightTheme = store.nightTheme,
             serverTheme = store.serverTheme,
+            codeBlockLineNumbers = store.codeBlockLineNumbers,
+            codeBlockWordWrap = store.codeBlockWordWrap,
             appUpdate = AppUpdateState(autoCheck = store.autoAppUpdateCheck),
             autoSyncAllCache = store.autoSyncAllCache,
             security = initialSecurity,
@@ -627,6 +631,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val user = client.login()
                 applyServerLanguage(user.language)
                 applyServerTheme(client)
+                applyServerCodeBlockSettings(client)
                 val session = Session(account.server, account.username, account.secret, user.id)
                 store.save(session)
                 store.localMode = false
@@ -873,6 +878,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val user = client.login()
                 applyServerLanguage(user.language)
                 applyServerTheme(client)
+                applyServerCodeBlockSettings(client)
                 store.localMode = false
                 ReminderScheduler.migrateLegacy(getApplication(), ReminderScheduler.SERVER_SCOPE)
                 val workspaces = client.workspaces()
@@ -982,6 +988,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 applyServerLanguage(user.language)
                 applyServerTheme(client)
+                applyServerCodeBlockSettings(client)
                 val session = Session(normalized, username.trim(), sessionSecret, user.id)
                 store.save(session)
                 store.localMode = false
@@ -2702,6 +2709,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 dayTheme = store.dayTheme,
                 nightTheme = store.nightTheme,
                 serverTheme = store.serverTheme,
+                codeBlockLineNumbers = store.codeBlockLineNumbers,
+                codeBlockWordWrap = store.codeBlockWordWrap,
                 sortMode = store.noteSort,
                 languageMode = store.languageMode,
                 language = language,
@@ -3307,6 +3316,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(serverTheme = resolved) }
     }
 
+    /**
+     * The account's code-block preferences, the same two settings the Poznote
+     * web UI writes. They make the in-app Markdown preview match the original
+     * note: line numbers and long-line wrapping.
+     */
+    private suspend fun applyServerCodeBlockSettings(client: ApiClient) {
+        val settings = runCatching {
+            client.settings(listOf("code_block_line_numbers", "code_block_word_wrap"))
+        }.getOrNull() ?: return
+        val lineNumbers = settingFlag(settings["code_block_line_numbers"], false)
+        val wordWrap = settingFlag(settings["code_block_word_wrap"], true)
+        store.codeBlockLineNumbers = lineNumbers
+        store.codeBlockWordWrap = wordWrap
+        _state.update { it.copy(codeBlockLineNumbers = lineNumbers, codeBlockWordWrap = wordWrap) }
+    }
+
+    private fun settingFlag(raw: String?, fallback: Boolean): Boolean =
+        when (raw?.trim()?.lowercase()) {
+            "1", "true", "yes", "on" -> true
+            "0", "false", "no", "off" -> false
+            else -> fallback
+        }
+
+    fun setCodeBlockLineNumbers(enabled: Boolean) {
+        store.codeBlockLineNumbers = enabled
+        _state.update { it.copy(codeBlockLineNumbers = enabled) }
+        saveCodeBlockSetting("code_block_line_numbers", enabled)
+    }
+
+    fun setCodeBlockWordWrap(enabled: Boolean) {
+        store.codeBlockWordWrap = enabled
+        _state.update { it.copy(codeBlockWordWrap = enabled) }
+        saveCodeBlockSetting("code_block_word_wrap", enabled)
+    }
+
+    private fun saveCodeBlockSetting(key: String, enabled: Boolean) {
+        if (_state.value.localMode || _state.value.sharedWorkspace != null) return
+        val client = mainApi ?: api ?: return
+        viewModelScope.launch {
+            runCatching { client.saveSetting(key, if (enabled) "1" else "0") }
+        }
+    }
+
     private fun applyServerLanguage(code: String?) {
         val normalized = I18n.normalize(code?.takeIf { it.isNotBlank() } ?: systemLanguage())
         store.serverLanguage = normalized
@@ -3361,6 +3413,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             restored = true,
             theme = store.theme,
             serverTheme = store.serverTheme,
+            codeBlockLineNumbers = store.codeBlockLineNumbers,
+            codeBlockWordWrap = store.codeBlockWordWrap,
             language = language,
             languageMode = mode,
             serverLanguage = server,

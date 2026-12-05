@@ -639,7 +639,49 @@ private fun ThemeSheetContent(state: AppUiState, vm: AppViewModel) {
                     onSelect = vm::setNightTheme,
                 )
             }
+            HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 6.dp))
+            Text(
+                "Блоки кода",
+                color = palette.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            CodeBlockSettingRow(
+                title = "Нумеровать строки",
+                checked = state.codeBlockLineNumbers,
+                onChange = vm::setCodeBlockLineNumbers,
+            )
+            CodeBlockSettingRow(
+                title = "Переносить длинные строки",
+                checked = state.codeBlockWordWrap,
+                onChange = vm::setCodeBlockWordWrap,
+            )
         }
+    }
+}
+
+@Composable
+private fun CodeBlockSettingRow(
+    title: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val palette = LocalPoznotePalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            color = palette.text,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

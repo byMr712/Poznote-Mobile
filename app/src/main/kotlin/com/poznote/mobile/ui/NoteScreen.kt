@@ -920,6 +920,8 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     serverRoot = serverRoot,
                     authHeader = authHeader,
                     userId = state.sharedWorkspace?.ownerId ?: state.session?.userId,
+                    codeLineNumbers = state.codeBlockLineNumbers,
+                    codeWordWrap = state.codeBlockWordWrap,
                     sharedWorkspace = state.sharedWorkspace?.workspace,
                     modifier = Modifier.fillMaxSize(),
                     scrollKey = note.id,

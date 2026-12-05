@@ -33,3 +33,45 @@
 #content .math-error {
   color: var(--danger);
 }
+
+/* Code blocks follow the account's code_block_word_wrap and
+   code_block_line_numbers settings, as in the Poznote web UI. Wrapping is
+   the default there; the no-wrap class comes from the owner's setting. */
+#content pre {
+  position: relative;
+}
+#content pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+body.code-block-no-wrap #content pre {
+  overflow-x: auto;
+}
+body.code-block-no-wrap #content pre code {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+#content pre code.code-line-numbers {
+  display: block;
+  counter-reset: poznote-code-line;
+}
+#content pre code.code-line-numbers .code-line {
+  display: block;
+  position: relative;
+  counter-increment: poznote-code-line;
+  padding-left: calc(var(--code-line-number-digits, 2ch) + 1.4em);
+}
+#content pre code.code-line-numbers .code-line::before {
+  content: counter(poznote-code-line);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--code-line-number-digits, 2ch);
+  text-align: right;
+  color: var(--text-subtle);
+  opacity: 0.55;
+  user-select: none;
+  -webkit-user-select: none;
+}

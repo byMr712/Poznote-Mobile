@@ -189,6 +189,8 @@ fun MarkdownPreviewView(
     serverRoot: String,
     authHeader: String?,
     userId: Int?,
+    codeLineNumbers: Boolean = false,
+    codeWordWrap: Boolean = true,
     modifier: Modifier = Modifier,
     scrollKey: Any? = null,
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
@@ -212,7 +214,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=15",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=16",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -236,11 +238,11 @@ fun MarkdownPreviewView(
     LaunchedEffect(pageReady, webView) {
         if (pageReady && webView != null) controller?.ready = true
     }
-    LaunchedEffect(pageReady, value, theme, webView, scrollKey) {
+    LaunchedEffect(pageReady, value, theme, webView, scrollKey, codeLineNumbers, codeWordWrap) {
         if (!pageReady) return@LaunchedEffect
         val preserveScroll = lastScrollKey == scrollKey
         webView?.evaluateJavascript(
-            "window.renderMarkdown(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, ${JSONObject.quote(serverRoot + "/")}, $preserveScroll)",
+            "window.renderMarkdown(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, ${JSONObject.quote(serverRoot + "/")}, $preserveScroll, $codeLineNumbers, $codeWordWrap)",
             null,
         )
         if (!preserveScroll && initialScrollFraction > 0f) {

@@ -40,7 +40,7 @@
     } catch (e) {}
   }
 
-  window.renderMarkdown = function (value, themeName, baseUrl, preserveScroll) {
+  window.renderMarkdown = function (value, themeName, baseUrl, preserveScroll, codeLineNumbers, codeWordWrap) {
     var base = document.getElementById('base');
     if (base && baseUrl) base.href = baseUrl;
     var scrollY = preserveScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
@@ -52,6 +52,7 @@
     }
     renderMath();
     renderMermaid(themeName);
+    applyCodeBlockAppearance(codeLineNumbers === true, codeWordWrap !== false);
     document.querySelectorAll('a').forEach(function (a) {
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener');
@@ -64,6 +65,54 @@
     });
     window.scrollTo(0, scrollY);
   };
+
+  // The account's code-block preferences, shared with the Poznote web UI:
+  // line numbers and wrapping long lines. The parser emits plain <pre><code>,
+  // so the gutter lines are built here and CSS numbers them.
+  function applyCodeBlockAppearance(lineNumbers, wordWrap) {
+    document.body.classList.toggle('code-block-line-numbers', lineNumbers);
+    document.body.classList.toggle('code-block-no-wrap', !wordWrap);
+    document.querySelectorAll('#content pre > code').forEach(function (code) {
+      if (code.classList.contains('language-mermaid') ||
+          code.classList.contains('lang-mermaid') ||
+          code.classList.contains('mermaid')) {
+        return;
+      }
+      if (lineNumbers) {
+        enableCodeLineNumbers(code);
+      } else {
+        disableCodeLineNumbers(code);
+      }
+    });
+  }
+
+  function enableCodeLineNumbers(code) {
+    if (code.classList.contains('code-line-numbers')) return;
+    var text = code.textContent || '';
+    if (text.charAt(text.length - 1) === '\n') text = text.slice(0, -1);
+    var lines = text.split('\n');
+    code.textContent = '';
+    lines.forEach(function (line) {
+      var span = document.createElement('span');
+      span.className = 'code-line';
+      // Keep empty lines as tall as the others.
+      span.textContent = line.length ? line : '\u00A0';
+      code.appendChild(span);
+    });
+    code.classList.add('code-line-numbers');
+    code.style.setProperty('--code-line-number-digits', Math.max(2, String(lines.length).length) + 'ch');
+  }
+
+  function disableCodeLineNumbers(code) {
+    if (!code.classList.contains('code-line-numbers')) return;
+    var lines = [];
+    code.querySelectorAll('.code-line').forEach(function (line) {
+      lines.push(line.textContent === '\u00A0' ? '' : line.textContent);
+    });
+    code.textContent = lines.join('\n');
+    code.classList.remove('code-line-numbers');
+    code.style.removeProperty('--code-line-number-digits');
+  }
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, function (ch) {

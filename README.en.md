@@ -37,7 +37,7 @@ Public links, server backups, Git and shared workspaces need a Poznote server, s
 - **Note appearance** — icon and colour, title colour and size (optionally applied to every note), and content width from 50% to 100%. Each setting is stored through its own Poznote API method.
 - **Note types**
   - **Rich text** (HTML) — WYSIWYG contenteditable editor with a formatting bar. Only available on a Poznote 6.x server; 7.x and local mode have no such notes.
-  - **Markdown** — the default format on Poznote 7.x and in local mode. CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams. GitHub/Obsidian callouts (`> [!Note]`, `Tip`, `Important`, `Warning`, `Caution`) use the same styling as Poznote. A code block shows its language in a header, and the language menu uses the original language icons. Long-pressing a table opens an “Edit table / Open table in.. / Download table / Delete table” menu; the table is saved and opened as a PNG image. The editor has a bar of branded icons for inserting rows and columns, alignment, deletion and Σ formulas. Long-pressing a Mermaid diagram opens a full-screen zoomable view and a source editor.
+  - **Markdown** — the default format on Poznote 7.x and in local mode. CodeMirror 6 source editor, rendered preview, KaTeX maths and Mermaid diagrams. GitHub/Obsidian callouts (`> [!Note]`, `Tip`, `Important`, `Warning`, `Caution`) use the same styling as Poznote. A code block shows its language in a header, and the language menu uses the original language icons. Line numbers and long-line wrapping follow the account settings, like in the Poznote web UI. Long-pressing a table opens an “Edit table / Open table in.. / Download table / Delete table” menu; the table is saved and opened as a PNG image. The editor has a bar of branded icons for inserting rows and columns, alignment, deletion and Σ formulas. Long-pressing a Mermaid diagram opens a full-screen zoomable view and a source editor.
   - **Excalidraw** — diagrams embedded in notes open in a full Excalidraw editor; saving updates the diagram JSON and regenerates the PNG preview (on the server in server mode, on the device in local mode). Long-pressing a diagram in a note opens a menu with “Edit diagram / Open diagram in.. / Download diagram / Delete diagram / Cancel”; the PNG used for downloading and external viewing keeps the original fonts and text layout. The editor accepts images, pans correctly and uses the app language for its menus; its hints describe touch gestures instead of PC keys, its ground follows the current colour theme, and closing it returns the note to the same scroll position.
   - **Task lists** — native checklist with progress, priorities, due dates, subtasks, per-task reminders, task text editing, completion, adding and deleting through the per-task API on a server or in the local database.
 - **Note actions** — favourite, edit/preview, pin, move to folder, duplicate, lock/unlock, archive, copy as Markdown, export as HTML/Markdown/JSON, “Keep offline”, share via Android, delete to trash. Long-pressing a note in the list opens an icon context menu with shortcuts: open, rename, share, favourite, speed dial, offline, duplicate, create shortcut, move, copy (Ctrl+C), cut (Ctrl+X), archive and delete; the three-dot button opens the same menu, and swiping down closes it.
@@ -86,7 +86,7 @@ A self-signed HTTPS certificate may not be accepted.
 
 ## Quick start
 
-1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.7-byMr712.apk`.
+1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.8-byMr712.apk`.
 2. On the start screen choose **Connect server** or **Work locally**.
 3. For a server, enter its address, for example `http://192.168.1.10:8040`.
 4. Enter your username and an app password (or the account password).
@@ -101,7 +101,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat :app:assembleDebug
 ```
 
-The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.7-byMr712.apk`.
+The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.0.8-byMr712.apk`.
 
 The application id is `com.poznote.mobile`. Debug builds use the standard Android debug keystore (`%USERPROFILE%\.android\debug.keystore`).
 

@@ -236,6 +236,8 @@ class LocalBackup(
         put("day_theme", session.dayTheme.name)
         put("night_theme", session.nightTheme.name)
         put("server_theme", session.serverTheme.name)
+        put("code_block_line_numbers", session.codeBlockLineNumbers)
+        put("code_block_word_wrap", session.codeBlockWordWrap)
         put("note_sort", session.noteSort)
         put("language_mode", session.languageMode)
         put("manual_language", session.manualLanguage ?: JSONObject.NULL)
@@ -261,6 +263,8 @@ class LocalBackup(
         session.dayTheme = AppTheme.concreteFromName(obj.optString("day_theme"), AppTheme.SEPIA)
         session.nightTheme = AppTheme.concreteFromName(obj.optString("night_theme"), AppTheme.BLACK)
         session.serverTheme = AppTheme.concreteFromName(obj.optString("server_theme"), AppTheme.SEPIA)
+        session.codeBlockLineNumbers = obj.optBoolean("code_block_line_numbers", false)
+        session.codeBlockWordWrap = obj.optBoolean("code_block_word_wrap", true)
         obj.optString("note_sort").takeIf { it.isNotBlank() }?.let { session.noteSort = it }
         obj.optString("language_mode").takeIf { it.isNotBlank() }?.let { session.languageMode = it }
         session.manualLanguage = obj.optString("manual_language")

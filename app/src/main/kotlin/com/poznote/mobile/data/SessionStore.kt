@@ -171,6 +171,16 @@ class SessionStore(context: Context) {
         get() = AppTheme.concreteFromName(prefs.getString("night_theme", null), AppTheme.BLACK)
         set(value) = prefs.edit().putString("night_theme", value.name).apply()
 
+    /** Owner account setting: number the lines of Markdown code blocks. */
+    var codeBlockLineNumbers: Boolean
+        get() = prefs.getBoolean("code_block_line_numbers", false)
+        set(value) = prefs.edit().putBoolean("code_block_line_numbers", value).apply()
+
+    /** Owner account setting: wrap long lines inside Markdown code blocks. */
+    var codeBlockWordWrap: Boolean
+        get() = prefs.getBoolean("code_block_word_wrap", true)
+        set(value) = prefs.edit().putBoolean("code_block_word_wrap", value).apply()
+
     var serverTheme: AppTheme
         get() = AppTheme.entries.firstOrNull {
             it != AppTheme.SERVER && it.name.equals(prefs.getString("server_theme", null), ignoreCase = true)
