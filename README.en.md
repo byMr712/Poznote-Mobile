@@ -16,28 +16,6 @@ It is not the official Poznote app and is not affiliated with or endorsed by the
 The app has a fully local mode without a Poznote server. On the start screen tap **Work locally**.
 Notes, folders, workspaces, tags, search, favourites, archive, trash, task lists and reminders are stored in SQLite on the device.
 
-Working now:
-
-- workspaces, folders, notes, tags and search: notes, tags, archive and trash; words in any order, exact phrase in quotes, case- and accent-insensitive;
-- rich text, Markdown, task lists with subtasks, priorities and due dates; code blocks show their language in a header;
-- favourites, pinning, archive and trash with restore;
-- attachments: add, open, download, delete and move; images render inside notes;
-- Excalidraw: open, edit, save and download diagrams; previews are stored on the device;
-- version history: automatic and manual snapshots, restore and delete;
-- templates are notes from a `Templates` / `Шаблоны` folder or a workspace with the same name;
-- reminders through Android notifications plus an upcoming-reminders list;
-- automatic app update checks with a 24-hour reminder and an opt-out in *Settings → App updates*;
-- graph and backlinks from `[[...]]` links, case- and accent-insensitive; note titles are unique within a folder;
-- note export to HTML/Markdown/JSON and folder export to ZIP;
-- export of all local data to a structured ZIP that Poznote can import, and import of such ZIPs back;
-- full local backup: every workspace, note, archived and trashed note, revision, attachment, reminder and setting; restoring it replaces the current local data;
-- several saved accounts and switching between local mode and servers;
-- receiving text and links from other Android apps;
-- all 12 languages and all themes;
-- the default theme is “Same as server”: Sepia is used locally, and the account theme after connecting; any theme can be chosen manually;
-- on first launch the language comes from the phone, then from the Poznote profile after connecting;
-- local and server reminders are stored separately and do not overwrite each other.
-
 Public links, server backups, Git and shared workspaces need a Poznote server, so they are hidden in local mode. The full local backup is created and restored by the app itself.
 
 ## Screenshots
