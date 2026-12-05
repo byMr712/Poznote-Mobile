@@ -156,12 +156,28 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var destination by rememberSaveable { mutableStateOf(Destination.NOTES) }
+    var lastSessionKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showGraph by rememberSaveable { mutableStateOf(false) }
     var notesLanding by rememberSaveable { mutableStateOf(NotesLanding.TOP.name) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     var requestFolderDialog by rememberSaveable { mutableStateOf(false) }
     var returnToOverview by rememberSaveable { mutableStateOf(false) }
     var settingsResetKey by rememberSaveable { mutableStateOf(0) }
+
+    // Switching profiles should not leave the previous account's page open.
+    // The first session of a cold start keeps the default page; every later
+    // change (another saved account, local mode, a new sign-in) opens Overview.
+    val sessionKey = state.session?.let { "${it.server}|${it.username}" }
+    LaunchedEffect(sessionKey) {
+        if (sessionKey != null && lastSessionKey != null && lastSessionKey != sessionKey) {
+            showGraph = false
+            notesLanding = NotesLanding.TOP.name
+            returnToOverview = false
+            showAccounts = false
+            destination = Destination.DASHBOARD
+        }
+        if (sessionKey != null) lastSessionKey = sessionKey
+    }
 
     BackHandler(
         enabled = showGraph || returnToOverview || notesLanding != NotesLanding.TOP.name ||

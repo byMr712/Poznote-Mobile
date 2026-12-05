@@ -8,7 +8,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -16,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.util.sanitizeTotpInput
+import kotlinx.coroutines.delay
 
 /** Shared two-factor prompt used by login, app passwords and other sensitive actions. */
 @Composable
@@ -27,6 +34,21 @@ fun AppTwoFactorBlock(
     maxLength: Int? = null,
 ) {
     val palette = LocalPoznotePalette.current
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    // The field only appears after the server confirmed that the credentials
+    // are valid and asked for a code. Clear the focus the password field still
+    // holds, then focus the code field at once so the user can type the six
+    // digits without tapping it first.
+    LaunchedEffect(Unit) {
+        delay(250)
+        focusManager.clearFocus(force = true)
+        runCatching { focusRequester.requestFocus() }
+        keyboardController?.show()
+    }
+
     Column(modifier) {
         Text(
             if (digitsOnly) {
@@ -59,7 +81,9 @@ fun AppTwoFactorBlock(
                 keyboardType = if (digitsOnly) KeyboardType.Number else KeyboardType.Text,
                 imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
         )
     }
 }
