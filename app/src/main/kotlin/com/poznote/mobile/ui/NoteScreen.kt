@@ -2005,6 +2005,11 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         FullScreenImageDialog(
             model = model,
             authHeader = if (!state.localMode && absoluteUrl(target.src).startsWith(serverRoot)) authHeader else null,
+            userId = if (!state.localMode && absoluteUrl(target.src).startsWith(serverRoot)) {
+                state.sharedWorkspace?.ownerId ?: state.session?.userId
+            } else {
+                null
+            },
             onClose = { imageViewer = null },
         )
     }
@@ -2114,6 +2119,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
 private fun FullScreenImageDialog(
     model: Any,
     authHeader: String?,
+    userId: Int?,
     onClose: () -> Unit,
 ) {
     var scale by remember { mutableStateOf(1f) }
@@ -2131,7 +2137,12 @@ private fun FullScreenImageDialog(
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             val request = ImageRequest.Builder(LocalContext.current)
                 .data(model)
-                .apply { if (authHeader != null) addHeader("Authorization", authHeader) }
+                .apply {
+                    if (authHeader != null) {
+                        addHeader("Authorization", authHeader)
+                        userId?.let { addHeader("X-User-ID", it.toString()) }
+                    }
+                }
                 .build()
             AsyncImage(
                 model = request,

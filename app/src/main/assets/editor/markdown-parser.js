@@ -774,7 +774,12 @@ function _mdIsAllowedIframeSrc(src) {
     var isLocalAudioPlayer = /^(?:\/|\.\/|\.\.\/)?audio_player\.php(?:[?#]|$)/.test(lowerSrc);
     if (isLocalAudioPlayer) return true;
 
-    var allowedDomains = window.ALLOWED_IFRAME_DOMAINS || [];
+    var allowedDomains = window.ALLOWED_IFRAME_DOMAINS || [
+        'youtube.com', 'youtube-nocookie.com', 'youtu.be',
+        'vimeo.com', 'player.vimeo.com',
+        'bilibili.com', 'player.bilibili.com',
+        'dailymotion.com', 'rutube.ru', 'vk.com', 'ok.ru'
+    ];
     try {
         var parsed = new URL(src, window.location.origin);
         var host = parsed.hostname.toLowerCase();
