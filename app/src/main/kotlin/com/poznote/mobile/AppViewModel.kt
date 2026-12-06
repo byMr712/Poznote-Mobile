@@ -8779,5 +8779,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             api?.attachmentUrl(noteId, attachmentId) ?: ""
         }
 
+    /** A local attachment as a file, for the image viewer. */
+    fun localAttachmentFile(attachmentId: String): File? =
+        if (_state.value.localMode) localStore.attachmentFile(attachmentId) else null
+
     fun serverRoot(): String = api?.serverForImages ?: ""
 }

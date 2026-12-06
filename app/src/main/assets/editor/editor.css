@@ -437,3 +437,49 @@ details.callout:not([open]) .callout-fold-icon {
   color: var(--danger);
   fill: var(--danger);
 }
+
+/* Note and task-list embeds: one card instead of a bare link. */
+.note-embed, .tasklist-embed {
+  margin: 10px 0;
+  padding: 11px 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.note-embed-link, .tasklist-embed-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.note-embed-link::before {
+  content: "\2197";
+  font-size: 15px;
+  line-height: 1;
+}
+.tasklist-embed-link::before {
+  content: "\2611";
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* A frame takes every touch inside it, so it carries its own open button. */
+.poznnote-embed-open {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 16px;
+  line-height: 28px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}

@@ -116,6 +116,9 @@ fun MarkdownEditorView(
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
+    onObjectTap: ((String, String) -> Unit)? = null,
+    onObjectLongPress: ((String, String) -> Unit)? = null,
+    onOverlayChanged: ((Boolean) -> Unit)? = null,
     sharedWorkspace: String? = null,
     initialScrollFraction: Float = 0f,
     onScrollFractionChanged: ((Float) -> Unit)? = null,
@@ -126,6 +129,9 @@ fun MarkdownEditorView(
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     val currentTableLongPress by rememberUpdatedState(onTableLongPress)
     val currentMermaidLongPress by rememberUpdatedState(onMermaidLongPress)
+    val currentObjectTap by rememberUpdatedState(onObjectTap)
+    val currentObjectLongPress by rememberUpdatedState(onObjectLongPress)
+    val currentOverlayChanged by rememberUpdatedState(onOverlayChanged)
     val currentScroll by rememberUpdatedState(onScrollFractionChanged)
     var pageReady by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
@@ -135,7 +141,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=18",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=19",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -144,6 +150,9 @@ fun MarkdownEditorView(
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
                 onMermaidLongPress = { index, source -> currentMermaidLongPress?.invoke(index, source) },
+                onObjectTap = { kind, payload -> currentObjectTap?.invoke(kind, payload) },
+                onObjectLongPress = { kind, payload -> currentObjectLongPress?.invoke(kind, payload) },
+                onOverlayChanged = { open -> currentOverlayChanged?.invoke(open) },
                 onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
@@ -206,6 +215,9 @@ fun MarkdownPreviewView(
     onExcalidrawLongPress: ((Int) -> Unit)? = null,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
+    onObjectTap: ((String, String) -> Unit)? = null,
+    onObjectLongPress: ((String, String) -> Unit)? = null,
+    onOverlayChanged: ((Boolean) -> Unit)? = null,
     controller: WebEditorController? = null,
     sharedWorkspace: String? = null,
     initialScrollFraction: Float = 0f,
@@ -218,13 +230,16 @@ fun MarkdownPreviewView(
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     val currentTableLongPress by rememberUpdatedState(onTableLongPress)
     val currentMermaidLongPress by rememberUpdatedState(onMermaidLongPress)
+    val currentObjectTap by rememberUpdatedState(onObjectTap)
+    val currentObjectLongPress by rememberUpdatedState(onObjectLongPress)
+    val currentOverlayChanged by rememberUpdatedState(onOverlayChanged)
     val currentScroll by rememberUpdatedState(onScrollFractionChanged)
 
     AndroidView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=18",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=19",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -233,6 +248,9 @@ fun MarkdownPreviewView(
                 onExcalidrawLongPress = { index -> currentLongPress?.invoke(index) },
                 onTableLongPress = { index, startLine, data -> currentTableLongPress?.invoke(index, startLine, data) },
                 onMermaidLongPress = { index, source -> currentMermaidLongPress?.invoke(index, source) },
+                onObjectTap = { kind, payload -> currentObjectTap?.invoke(kind, payload) },
+                onObjectLongPress = { kind, payload -> currentObjectLongPress?.invoke(kind, payload) },
+                onOverlayChanged = { open -> currentOverlayChanged?.invoke(open) },
                 onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
@@ -303,7 +321,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=17",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=18",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -369,6 +387,9 @@ private fun createWebView(
     onExcalidrawLongPress: ((Int) -> Unit)?,
     onTableLongPress: ((Int, Int, String) -> Unit)? = null,
     onMermaidLongPress: ((Int, String) -> Unit)? = null,
+    onObjectTap: ((String, String) -> Unit)? = null,
+    onObjectLongPress: ((String, String) -> Unit)? = null,
+    onOverlayChanged: ((Boolean) -> Unit)? = null,
     onScrollChanged: ((Float) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
@@ -430,10 +451,15 @@ private fun createWebView(
             }
         }
         if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null ||
-            onMermaidLongPress != null || onScrollChanged != null
+            onMermaidLongPress != null || onObjectTap != null || onObjectLongPress != null ||
+            onOverlayChanged != null || onScrollChanged != null
         ) {
             addJavascriptInterface(
                 object {
+                    @JavascriptInterface
+                    fun supportsMarkdownObjects(): Boolean =
+                        onObjectTap != null || onObjectLongPress != null
+
                     @JavascriptInterface
                     fun onContentChanged(value: String) {
                         onContentChanged?.let { callback ->
@@ -459,6 +485,27 @@ private fun createWebView(
                     fun onMermaidLongPress(index: Int, source: String) {
                         onMermaidLongPress?.let { callback ->
                             Handler(Looper.getMainLooper()).post { callback(index, source) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onObjectTap(kind: String, payload: String) {
+                        onObjectTap?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(kind, payload) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onObjectLongPress(kind: String, payload: String) {
+                        onObjectLongPress?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(kind, payload) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onOverlayChanged(open: Boolean) {
+                        onOverlayChanged?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(open) }
                         }
                     }
 

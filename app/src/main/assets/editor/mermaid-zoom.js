@@ -178,12 +178,21 @@
     return button;
   }
 
+  function setOverlayOpen(open) {
+    try {
+      if (window.Android && typeof window.Android.onOverlayChanged === 'function') {
+        window.Android.onOverlayChanged(!!open);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function close() {
     if (!viewer) return;
     document.removeEventListener('keydown', onKeyDown, true);
     document.documentElement.classList.remove('pz-mermaid-open');
     if (viewer.root.parentNode) viewer.root.parentNode.removeChild(viewer.root);
     viewer = null;
+    setOverlayOpen(false);
   }
 
   function onKeyDown(event) {
@@ -200,6 +209,9 @@
 
     var bar = document.createElement('div');
     bar.className = 'pz-mz-bar';
+    var back = makeButton('\u2190', 'Back', close);
+    back.className = 'pz-mz-back';
+    bar.appendChild(back);
     var title = document.createElement('div');
     title.className = 'pz-mz-title';
     title.textContent = 'Mermaid';
@@ -227,6 +239,7 @@
     root.appendChild(stage);
     document.body.appendChild(root);
     document.documentElement.classList.add('pz-mermaid-open');
+    setOverlayOpen(true);
 
     viewer = {
       root: root,
@@ -272,4 +285,5 @@
 
   window.openMermaidViewer = open;
   window.closeMermaidViewer = close;
+  window.isMermaidViewerOpen = function () { return !!viewer; };
 })();

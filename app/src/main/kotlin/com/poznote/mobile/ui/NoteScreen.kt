@@ -19,6 +19,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,12 +39,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -133,10 +137,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -149,6 +156,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.poznote.mobile.AppUiState
@@ -172,12 +181,15 @@ import com.poznote.mobile.util.AttachmentFiles
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.ExcalidrawDiagram
 import com.poznote.mobile.util.ExcalidrawParser
+import com.poznote.mobile.util.MarkdownObjectTools
 import com.poznote.mobile.util.MermaidParser
 import com.poznote.mobile.util.HtmlTableTools
 import com.poznote.mobile.util.MarkdownTableTools
 import com.poznote.mobile.util.Plurals
 import com.poznote.mobile.util.TableData
 import com.poznote.mobile.util.TableFiles
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -197,6 +209,16 @@ private data class TableEditorTarget(
 private data class MermaidSelection(
     val index: Int,
     val source: String,
+)
+
+private data class MarkdownObject(
+    val kind: String,
+    val src: String = "",
+    val href: String = "",
+    val alt: String = "",
+    val title: String = "",
+    val id: String = "",
+    val tag: String = "",
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -289,6 +311,10 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     var mermaidDraft by remember { mutableStateOf("") }
     var tableEditor by remember { mutableStateOf<TableEditorTarget?>(null) }
     var tableMenu by remember { mutableStateOf<TableEditorTarget?>(null) }
+    var objectMenu by remember { mutableStateOf<MarkdownObject?>(null) }
+    var imageViewer by remember { mutableStateOf<MarkdownObject?>(null) }
+    var pendingImageReplace by remember { mutableStateOf<String?>(null) }
+    var webOverlayOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDraft by remember { mutableStateOf(tags) }
     var newTask by remember { mutableStateOf("") }
@@ -296,6 +322,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val diagramSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val tableSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val objectSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val authHeader = if (state.localMode) {
         null
@@ -430,6 +457,7 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         if (newContent != content) {
             content = newContent
             dirty = true
+            if (editing) editor.setContent(newContent)
             saveIfCurrent(title, newContent, tags, folderId)
         }
     }
@@ -453,7 +481,227 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
             AppToast.show("Не удалось удалить таблицу")
         }
     }
-    BackHandler { saveAndClose() }
+    fun absoluteUrl(value: String): String {
+        if (value.isBlank()) return ""
+        if (value.startsWith("http://") || value.startsWith("https://")) return value
+        if (value.startsWith("/")) return serverRoot.trimEnd('/') + value
+        return serverRoot.trimEnd('/') + "/" + value
+    }
+
+    fun noteIdFromUrl(value: String): Int? =
+        Regex("""[?&]note=(\d+)""").find(value)?.groupValues?.get(1)?.toIntOrNull()
+
+    fun openNoteById(id: Int) {
+        val open = { vm.openNote(id) }
+        if (dirty) {
+            vm.saveNote(note, title, content, tags, folderId) { ok -> if (ok) open() }
+        } else {
+            open()
+        }
+    }
+
+    fun openUrl(value: String) {
+        if (value.isBlank()) return
+        val url = absoluteUrl(value)
+        val noteId = noteIdFromUrl(url)
+        if (noteId != null && url.contains("index.php")) {
+            openNoteById(noteId)
+            return
+        }
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.isSuccess
+        if (!opened) AppToast.show(I18n.translate("Не удалось открыть ссылку"))
+    }
+
+    fun attachmentIdFrom(value: String): String? =
+        Regex("""attachments/([A-Za-z0-9._-]+)""").find(value)?.groupValues?.get(1)
+
+    fun attachmentNoteIdFrom(value: String): Int? =
+        Regex("""/notes/(\d+)/attachments/""").find(value)?.groupValues?.get(1)?.toIntOrNull()
+
+    fun attachmentFrom(value: String, name: String): Attachment? {
+        val id = attachmentIdFrom(value) ?: return null
+        return state.selectedAttachments.firstOrNull { it.id == id }
+            ?: Attachment(
+                id = id,
+                filename = name.ifBlank { id },
+                originalFilename = name.takeIf { it.isNotBlank() },
+            )
+    }
+
+    fun openAttachment(attachment: Attachment, href: String) {
+        val sourceNote = attachmentNoteIdFrom(href) ?: note.id
+        vm.downloadAttachment(sourceNote, attachment) { file ->
+            if (file == null) {
+                AppToast.show(I18n.translate("Не удалось открыть файл"))
+                return@downloadAttachment
+            }
+            noteScope.launch {
+                val target = if (AttachmentFiles.isSvg(attachment)) {
+                    AttachmentFiles.rasterizeSvg(context, file, noteBackground)
+                } else {
+                    file
+                }
+                val opened = target != null &&
+                    openAttachment(context, target, AttachmentFiles.downloadMime(attachment))
+                if (!opened) AppToast.show(I18n.translate("Не удалось открыть файл"))
+            }
+        }
+    }
+
+    fun saveAttachment(attachment: Attachment, href: String) {
+        val sourceNote = attachmentNoteIdFrom(href) ?: note.id
+        vm.downloadAttachment(sourceNote, attachment) { file ->
+            if (file == null) {
+                AppToast.show(I18n.translate("Не удалось сохранить файл"))
+                return@downloadAttachment
+            }
+            noteScope.launch {
+                val target = if (AttachmentFiles.isSvg(attachment)) {
+                    AttachmentFiles.rasterizeSvg(context, file, noteBackground)
+                } else {
+                    file
+                }
+                val saved = target?.let {
+                    AttachmentFiles.saveToDownloads(
+                        context = context,
+                        source = it,
+                        displayName = AttachmentFiles.downloadName(attachment),
+                        mime = AttachmentFiles.downloadMime(attachment),
+                    )
+                }
+                AppToast.show(I18n.translate(if (saved != null) "Скачано в Загрузки" else "Не удалось сохранить файл"))
+            }
+        }
+    }
+
+    fun shareAttachment(attachment: Attachment, href: String) {
+        val sourceNote = attachmentNoteIdFrom(href) ?: note.id
+        vm.downloadAttachment(sourceNote, attachment) { file ->
+            if (file == null) {
+                AppToast.show(I18n.translate("Не удалось открыть файл"))
+                return@downloadAttachment
+            }
+            noteScope.launch {
+                val target = if (AttachmentFiles.isSvg(attachment)) {
+                    AttachmentFiles.rasterizeSvg(context, file, noteBackground)
+                } else {
+                    file
+                }
+                if (target == null) return@launch
+                runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = AttachmentFiles.downloadMime(attachment)
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, I18n.translate("Поделиться")))
+                }
+            }
+        }
+    }
+
+    fun copyLink(value: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("link", absoluteUrl(value)))
+        AppToast.show(I18n.translate("Ссылка скопирована"))
+    }
+
+    fun ownImageModel(value: String): Any {
+        if (state.localMode) {
+            val id = attachmentIdFrom(value)
+            if (id != null) vm.localAttachmentFile(id)?.let { return it }
+        }
+        return if (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:")) {
+            value
+        } else {
+            absoluteUrl(value)
+        }
+    }
+
+    fun applyObjectContent(newContent: String?) {
+        if (newContent == null || newContent == content) return
+        content = newContent
+        dirty = true
+        if (editing) editor.setContent(newContent)
+        saveIfCurrent(title, newContent, tags, folderId)
+    }
+
+    fun removeObject(objectTarget: MarkdownObject) {
+        if (note.locked || sharedReadOnly) return
+        val updated = when (objectTarget.kind) {
+            "image" -> MarkdownObjectTools.removeImage(content, objectTarget.src)
+            "attachment" -> MarkdownObjectTools.removeLineContaining(content, objectTarget.href)
+            "media" -> MarkdownObjectTools.removeLineContaining(content, objectTarget.src)
+                ?: MarkdownObjectTools.removeLineContaining(content, objectTarget.tag)
+            "note" -> MarkdownObjectTools.removeHtmlBlock(content, "note-embed")
+                ?: MarkdownObjectTools.removeWikiEmbed(content, objectTarget.title)
+            "tasklist" -> MarkdownObjectTools.removeHtmlBlock(content, "tasklist-embed")
+            else -> null
+        }
+        if (updated == null) {
+            AppToast.show(I18n.translate("Не удалось изменить заметку"))
+        } else {
+            applyObjectContent(updated)
+        }
+        objectMenu = null
+    }
+
+    fun objectFrom(kind: String, payload: String): MarkdownObject {
+        val json = runCatching { JSONObject(payload) }.getOrElse { JSONObject() }
+        return MarkdownObject(
+            kind = kind,
+            src = json.optString("src"),
+            href = json.optString("href"),
+            alt = json.optString("alt").ifBlank { json.optString("name") },
+            title = json.optString("title"),
+            id = json.optString("id"),
+            tag = json.optString("tag"),
+        )
+    }
+
+    val onMarkdownObjectLongPress: (String, String) -> Unit = { kind, payload ->
+        if (!note.locked) objectMenu = objectFrom(kind, payload)
+    }
+
+    val onMarkdownObjectTap: (String, String) -> Unit = { kind, payload ->
+        val objectTarget = objectFrom(kind, payload)
+        when (kind) {
+            "image" -> imageViewer = objectTarget
+            "attachment" -> {
+                val attachment = attachmentFrom(objectTarget.href, objectTarget.alt.ifBlank { objectTarget.title })
+                if (attachment != null && attachment.isImage) {
+                    imageViewer = objectTarget.copy(kind = "image", src = objectTarget.href)
+                } else if (attachment != null) {
+                    openAttachment(attachment, objectTarget.href)
+                } else {
+                    openUrl(objectTarget.href)
+                }
+            }
+            "link" -> openUrl(objectTarget.href)
+            "note", "tasklist" -> {
+                val id = objectTarget.id.toIntOrNull()
+                    ?: state.notes.firstOrNull {
+                        it.heading.trim() == objectTarget.title.trim() && objectTarget.title.isNotBlank()
+                    }?.id
+                if (id != null) openNoteById(id) else AppToast.show(I18n.translate("Заметка не найдена"))
+            }
+            "media" -> openUrl(objectTarget.src)
+        }
+    }
+
+    BackHandler {
+        if (webOverlayOpen) {
+            (if (editing) editor else previewController).eval(
+                "if (typeof window.closeMermaidViewer === 'function') window.closeMermaidViewer();",
+            )
+            webOverlayOpen = false
+        } else {
+            saveAndClose()
+        }
+    }
 
     LaunchedEffect(title, tags, content, folderId, dirty) {
         if (!dirty) return@LaunchedEffect
@@ -474,6 +722,25 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     }
                 }
             }
+        }
+    }
+
+    val replaceImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val oldSrc = pendingImageReplace
+        pendingImageReplace = null
+        if (uri == null || oldSrc == null) return@rememberLauncherForActivityResult
+        val copied = copyUriToCache(context, uri)
+        if (copied == null) {
+            AppToast.show(I18n.translate("Не удалось загрузить изображение"))
+            return@rememberLauncherForActivityResult
+        }
+        vm.uploadAttachment(note.id, copied.first, copied.second) { attachment ->
+            if (attachment == null) {
+                AppToast.show(I18n.translate("Не удалось загрузить изображение"))
+                return@uploadAttachment
+            }
+            val newSrc = vm.attachmentUrl(note.id, attachment.id)
+            applyObjectContent(MarkdownObjectTools.replaceImageSource(content, oldSrc, newSrc))
         }
     }
 
@@ -959,6 +1226,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     onMermaidLongPress = { index, mermaidSource ->
                         mermaidMenu = MermaidSelection(index, mermaidSource)
                     },
+                    onObjectTap = onMarkdownObjectTap,
+                    onObjectLongPress = onMarkdownObjectLongPress,
+                    onOverlayChanged = { webOverlayOpen = it },
                     controller = previewController,
                     initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
                     onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
@@ -982,6 +1252,9 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     onMermaidLongPress = { index, mermaidSource ->
                         mermaidMenu = MermaidSelection(index, mermaidSource)
                     },
+                    onObjectTap = onMarkdownObjectTap,
+                    onObjectLongPress = onMarkdownObjectLongPress,
+                    onOverlayChanged = { webOverlayOpen = it },
                     initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
                     onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
@@ -1559,6 +1832,183 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
         }
     }
 
+    objectMenu?.let { target ->
+        val heading = when (target.kind) {
+            "image" -> "Изображение"
+            "attachment" -> target.alt.ifBlank { target.title }.ifBlank { "Вложение" }
+            "media" -> when (target.tag) {
+                "audio" -> "Аудио"
+                "video" -> "Видео"
+                else -> "Встроенная страница"
+            }
+            "note" -> "Встроенная заметка"
+            "tasklist" -> "Список задач"
+            else -> "Объект"
+        }
+        val subtitle = when (target.kind) {
+            "image" -> target.alt.ifBlank { "Открыть на весь экран" }
+            "attachment" -> "Файл в этой заметке"
+            "media" -> target.src
+            "note" -> target.title.ifBlank { "Заметка в этой заметке" }
+            "tasklist" -> target.title.ifBlank { "Список задач в этой заметке" }
+            else -> ""
+        }
+        ModalBottomSheet(
+            onDismissRequest = { objectMenu = null },
+            sheetState = objectSheetState,
+            containerColor = palette.surface,
+            contentColor = palette.text,
+            scrimColor = Color.Black.copy(alpha = 0.45f),
+            dragHandle = {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(palette.border),
+                    )
+                }
+            },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 22.dp),
+            ) {
+                Text(heading, style = MaterialTheme.typography.titleLarge, color = palette.text)
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                    )
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                }
+                when (target.kind) {
+                    "image" -> {
+                        DiagramActionRow(Icons.Outlined.OpenInFull, "Открыть", palette.text) {
+                            objectMenu = null
+                            imageViewer = target
+                        }
+                        val attachment = attachmentFrom(target.src, target.alt)
+                        if (attachment != null) {
+                            DiagramActionRow(Icons.Outlined.Download, "Скачать", palette.text) {
+                                objectMenu = null
+                                saveAttachment(attachment, target.src)
+                            }
+                        } else if (!target.src.startsWith("data:")) {
+                            DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть в браузере", palette.text) {
+                                objectMenu = null
+                                openUrl(target.src)
+                            }
+                        }
+                        if (editing && !note.locked && !sharedReadOnly) {
+                            DiagramActionRow(Icons.Outlined.Edit, "Заменить", palette.text) {
+                                objectMenu = null
+                                pendingImageReplace = target.src
+                                replaceImageLauncher.launch(arrayOf("image/*"))
+                            }
+                            DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить", palette.danger) {
+                                removeObject(target)
+                            }
+                        }
+                    }
+                    "attachment" -> {
+                        val attachment = attachmentFrom(target.href, target.alt.ifBlank { target.title })
+                        DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть", palette.text) {
+                            objectMenu = null
+                            if (attachment != null) openAttachment(attachment, target.href) else openUrl(target.href)
+                        }
+                        if (attachment != null) {
+                            DiagramActionRow(Icons.Outlined.Download, "Скачать", palette.text) {
+                                objectMenu = null
+                                saveAttachment(attachment, target.href)
+                            }
+                            DiagramActionRow(Icons.Outlined.Share, "Поделиться", palette.text) {
+                                objectMenu = null
+                                shareAttachment(attachment, target.href)
+                            }
+                        }
+                        DiagramActionRow(Icons.Outlined.ContentCopy, "Скопировать ссылку", palette.text) {
+                            objectMenu = null
+                            copyLink(target.href)
+                        }
+                        if (editing && !note.locked && !sharedReadOnly) {
+                            DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить из заметки", palette.danger) {
+                                removeObject(target)
+                            }
+                        }
+                    }
+                    "media" -> {
+                        DiagramActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть в браузере", palette.text) {
+                            objectMenu = null
+                            openUrl(target.src)
+                        }
+                        val attachment = attachmentFrom(target.src, "")
+                        if (attachment != null) {
+                            DiagramActionRow(Icons.Outlined.Download, "Скачать", palette.text) {
+                                objectMenu = null
+                                saveAttachment(attachment, target.src)
+                            }
+                        }
+                        if (editing && !note.locked && !sharedReadOnly) {
+                            DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить", palette.danger) {
+                                removeObject(target)
+                            }
+                        }
+                    }
+                    "note", "tasklist" -> {
+                        DiagramActionRow(
+                            if (target.kind == "note") Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.Checklist,
+                            if (target.kind == "note") "Открыть заметку" else "Открыть список",
+                            palette.text,
+                        ) {
+                            objectMenu = null
+                            val id = target.id.toIntOrNull()
+                                ?: state.notes.firstOrNull {
+                                    it.heading.trim() == target.title.trim() && target.title.isNotBlank()
+                                }?.id
+                            if (id != null) openNoteById(id) else AppToast.show(I18n.translate("Заметка не найдена"))
+                        }
+                        if (editing && !note.locked && !sharedReadOnly) {
+                            DiagramActionRow(Icons.Outlined.DeleteOutline, "Удалить вставку", palette.danger) {
+                                removeObject(target)
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { objectMenu = null },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                ) {
+                    Text("Отмена", color = palette.textMuted)
+                }
+            }
+        }
+    }
+
+    imageViewer?.let { target ->
+        val model = remember(target.src) { ownImageModel(target.src) }
+        FullScreenImageDialog(
+            model = model,
+            authHeader = if (!state.localMode && absoluteUrl(target.src).startsWith(serverRoot)) authHeader else null,
+            onClose = { imageViewer = null },
+        )
+    }
+
     mermaidMenu?.let { selection ->
         ModalBottomSheet(
             onDismissRequest = { mermaidMenu = null },
@@ -1657,6 +2107,63 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                 TextButton(onClick = { mermaidEditor = null }) { Text("Отмена") }
             },
         )
+    }
+}
+
+@Composable
+private fun FullScreenImageDialog(
+    model: Any,
+    authHeader: String?,
+    onClose: () -> Unit,
+) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val next = (scale * zoomChange).coerceIn(1f, 6f)
+        scale = next
+        offset = if (next > 1f) offset + panChange else Offset.Zero
+    }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        BackHandler { onClose() }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val request = ImageRequest.Builder(LocalContext.current)
+                .data(model)
+                .apply { if (authHeader != null) addHeader("Authorization", authHeader) }
+                .build()
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y,
+                    )
+                    .transformable(transformState),
+            )
+            Surface(
+                color = Color.Black.copy(alpha = 0.55f),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(12.dp),
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = I18n.translate("Назад"),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -1,11 +1,11 @@
 (function () {
   'use strict';
 
-
   var HOLD_MS = 750;
   var TABLE_HOLD_MS = 1000;
   var MOVE_PX = 12;
   var attached = new WeakSet();
+  var framesMarked = new WeakSet();
 
   var style = document.createElement('style');
   style.textContent =
@@ -22,6 +22,11 @@
     ' outline: 2px solid var(--accent, #007db8);' +
     ' outline-offset: 4px;' +
     ' border-radius: 8px;' +
+    ' }' +
+    '.poznnote-object-longpress {' +
+    ' outline: 2px solid var(--accent, #007db8);' +
+    ' outline-offset: 3px;' +
+    ' border-radius: 8px;' +
     ' }';
   if (document.head) document.head.appendChild(style);
 
@@ -33,6 +38,12 @@
     } catch (e) { /* ignore */ }
   }
 
+  function objectsEnabled() {
+    return !!(window.Android &&
+      typeof window.Android.supportsMarkdownObjects === 'function' &&
+      window.Android.supportsMarkdownObjects());
+  }
+
   function containerIndex(element) {
     return Array.prototype.indexOf.call(
       document.querySelectorAll('.excalidraw-container'),
@@ -41,24 +52,196 @@
   }
 
   function notify(index) {
-    clearSelection();
     try {
       if (window.Android && typeof window.Android.onExcalidrawLongPress === 'function') {
         window.Android.onExcalidrawLongPress(index);
       }
-    } catch (e) {
-      /* the page also runs in a plain browser preview */
+    } catch (e) { /* the page also runs in a plain browser preview */ }
+  }
+
+  function notifyTable(table) {
+    clearSelection();
+    var tables = document.querySelectorAll('table');
+    var index = Array.prototype.indexOf.call(tables, table);
+    var startLine = parseInt(table.getAttribute('data-start-line') || '', 10);
+    if (isNaN(startLine)) startLine = -1;
+    try {
+      if (window.Android && typeof window.Android.onTableLongPress === 'function') {
+        window.Android.onTableLongPress(index, startLine, tablePayload(table));
+      }
+    } catch (e) { /* the page also runs in a plain browser preview */ }
+  }
+
+  function notifyMermaid(node) {
+    clearSelection();
+    var nodes = document.querySelectorAll('.mermaid');
+    var index = Array.prototype.indexOf.call(nodes, node);
+    var source = node.getAttribute('data-mermaid-source') || node.textContent || '';
+    try {
+      if (window.Android && typeof window.Android.onMermaidLongPress === 'function') {
+        window.Android.onMermaidLongPress(index, source);
+      }
+    } catch (e) { /* the page also runs in a plain browser preview */ }
+  }
+
+  function notifyObject(kind, payload) {
+    try {
+      if (window.Android && typeof window.Android.onObjectLongPress === 'function') {
+        window.Android.onObjectLongPress(kind, payload);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function tapObject(kind, payload) {
+    try {
+      if (window.Android && typeof window.Android.onObjectTap === 'function') {
+        window.Android.onObjectTap(kind, payload);
+        return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function parseNoteId(href) {
+    var match = /[?&]note=(\d+)/.exec(href || '');
+    return match ? match[1] : '';
+  }
+
+  function tablePayload(table) {
+    var rows = [];
+    var aligns = [];
+    var bodyRows = table.querySelectorAll('tr');
+    for (var r = 0; r < bodyRows.length; r += 1) {
+      var cells = [];
+      var rowCells = bodyRows[r].querySelectorAll('th,td');
+      for (var c = 0; c < rowCells.length; c += 1) {
+        cells.push(rowCells[c].textContent || '');
+        if (r === 0) {
+          var computed = window.getComputedStyle(rowCells[c]).textAlign;
+          var align = '';
+          if (computed === 'center') align = 'center';
+          else if (computed === 'right' || computed === 'end') align = 'right';
+          else if (computed === 'left' || computed === 'start') align = 'left';
+          aligns.push(align);
+        }
+      }
+      rows.push(cells);
+    }
+    return JSON.stringify({ rows: rows, aligns: aligns });
+  }
+
+  function objectInfo(target) {
+    if (!objectsEnabled() || !target || target.nodeType !== 1 || !target.closest) return null;
+    var root = target.closest('.cm-editor, .markdown-body, #content');
+    if (!root) return null;
+    if (target.closest('pre, code, .cm-live-code-block')) return null;
+
+    var table = target.closest('table');
+    if (table) return { kind: 'table', element: table };
+    var mermaid = target.closest('.mermaid');
+    if (mermaid) return { kind: 'mermaid', element: mermaid };
+    var excal = target.closest('.excalidraw-container');
+    if (excal) return { kind: 'excalidraw', element: excal };
+
+    var task = target.closest('.tasklist-embed');
+    if (task) return { kind: 'tasklist', element: task };
+    var note = target.closest('.note-embed');
+    if (note) return { kind: 'note', element: note };
+
+    var imageWrap = target.closest('.cm-live-image-wrap');
+    if (imageWrap) return { kind: 'image', element: imageWrap };
+    if (target.tagName === 'IMG' && !target.closest('.excalidraw-container')) {
+      return { kind: 'image', element: target };
+    }
+
+    var mediaWrap = target.closest('.cm-live-media');
+    if (mediaWrap) {
+      var media = mediaWrap.querySelector('iframe, audio, video');
+      if (media) return { kind: 'media', element: mediaWrap, media: media };
+    }
+    if (target.tagName === 'IFRAME' || target.tagName === 'AUDIO' || target.tagName === 'VIDEO') {
+      return { kind: 'media', element: target, media: target };
+    }
+
+    var attachment = target.closest('.cm-live-attachment-card, .attachment-card-line, .attachment-card-line-off');
+    if (attachment) return { kind: 'attachment', element: attachment };
+    if (target.closest('a.attachment-card')) {
+      return { kind: 'attachment', element: target.closest('a.attachment-card') };
+    }
+
+    var anchor = target.closest('a[href]');
+    if (anchor) {
+      var href = anchor.getAttribute('href') || '';
+      if (/attachments\//i.test(href)) return { kind: 'attachment', element: anchor };
+      return { kind: 'link', element: anchor };
+    }
+    return null;
+  }
+
+  function imagePayload(el) {
+    var img = el.tagName === 'IMG' ? el : el.querySelector('img');
+    return JSON.stringify({
+      src: img ? (img.getAttribute('src') || '') : '',
+      alt: img ? (img.getAttribute('alt') || '') : ''
+    });
+  }
+
+  function attachmentPayload(el) {
+    var anchor = el.tagName === 'A' ? el : el.querySelector('a[href]');
+    return JSON.stringify({
+      href: anchor ? (anchor.getAttribute('href') || '') : '',
+      name: anchor ? (anchor.textContent || '').trim() : ''
+    });
+  }
+
+  function mediaPayload(el) {
+    var media = el;
+    if (el.tagName !== 'IFRAME' && el.tagName !== 'AUDIO' && el.tagName !== 'VIDEO') {
+      media = el.querySelector('iframe, audio, video') || el;
+    }
+    return JSON.stringify({
+      tag: (media.tagName || '').toLowerCase(),
+      src: media.getAttribute ? (media.getAttribute('src') || '') : ''
+    });
+  }
+
+  function notePayload(el) {
+    var anchor = el.querySelector('a[href]');
+    var href = anchor ? (anchor.getAttribute('href') || '') : '';
+    var id = el.getAttribute('data-note-embed') || parseNoteId(href);
+    var title = anchor ? (anchor.textContent || '').trim() : (el.getAttribute('data-note-title') || '');
+    return JSON.stringify({ id: id, href: href, title: title });
+  }
+
+  function taskPayload(el) {
+    var anchor = el.querySelector('a[href]');
+    var href = anchor ? (anchor.getAttribute('href') || '') : '';
+    var id = el.getAttribute('data-task-embed') || parseNoteId(href);
+    var title = anchor ? (anchor.textContent || '').trim() : '';
+    return JSON.stringify({ id: id, href: href, title: title });
+  }
+
+  function objectPayload(info) {
+    switch (info.kind) {
+      case 'image': return imagePayload(info.element);
+      case 'attachment': return attachmentPayload(info.element);
+      case 'media': return mediaPayload(info.media || info.element);
+      case 'note': return notePayload(info.element);
+      case 'tasklist': return taskPayload(info.element);
+      case 'link': return JSON.stringify({
+        href: info.element.getAttribute('href') || '',
+        text: (info.element.textContent || '').trim()
+      });
+      default: return '{}';
     }
   }
 
+  // --- per element handlers, for the rendered preview ----------------------
+
   function attach(element) {
     if (!element || attached.has(element)) return;
-    // CodeMirror's live preview draws widgets inside its editor; a document
-    // level hold handler below covers those, where CodeMirror also handles
-    // touch events.
     if (element.closest && element.closest('.cm-editor')) return;
     attached.add(element);
-    element.setAttribute('data-poznote-longpress', '1');
 
     var timer = null;
     var startX = 0;
@@ -109,26 +292,11 @@
       if (fired) {
         event.preventDefault();
         event.stopPropagation();
-        fired = false;
       }
       cancel();
     });
 
     element.addEventListener('touchcancel', cancel);
-
-    element.addEventListener('pointerdown', function (event) {
-      if (event.pointerType === 'touch') return;
-      begin(event.clientX, event.clientY);
-    });
-    element.addEventListener('pointermove', function (event) {
-      if (event.pointerType === 'touch' || !timer) return;
-      var dx = event.clientX - startX;
-      var dy = event.clientY - startY;
-      if (Math.abs(dx) > MOVE_PX || Math.abs(dy) > MOVE_PX) cancel();
-    });
-    element.addEventListener('pointerup', cancel);
-    element.addEventListener('pointercancel', cancel);
-    element.addEventListener('pointerleave', cancel);
 
     element.addEventListener('contextmenu', function (event) {
       event.preventDefault();
@@ -136,44 +304,6 @@
       fired = true;
       notify(containerIndex(element));
     });
-  }
-
-  function tablePayload(table) {
-    var rows = [];
-    var aligns = [];
-    for (var r = 0; r < table.rows.length; r += 1) {
-      var row = table.rows[r];
-      var cells = [];
-      for (var c = 0; c < row.cells.length; c += 1) {
-        var cell = row.cells[c];
-        cells.push((cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim());
-        if (r === 0) {
-          var align = cell.style.textAlign || '';
-          if (!align && window.getComputedStyle) {
-            var computed = window.getComputedStyle(cell).textAlign;
-            if (computed === 'left' || computed === 'center' || computed === 'right') align = computed;
-          }
-          aligns.push(align);
-        }
-      }
-      rows.push(cells);
-    }
-    return JSON.stringify({ rows: rows, aligns: aligns });
-  }
-
-  function notifyTable(table) {
-    clearSelection();
-    var tables = document.querySelectorAll('table');
-    var index = Array.prototype.indexOf.call(tables, table);
-    var startLine = parseInt(table.getAttribute('data-start-line') || '', 10);
-    if (isNaN(startLine)) startLine = -1;
-    try {
-      if (window.Android && typeof window.Android.onTableLongPress === 'function') {
-        window.Android.onTableLongPress(index, startLine, tablePayload(table));
-      }
-    } catch (e) {
-      /* the page also runs in a plain browser preview */
-    }
   }
 
   function attachTable(table) {
@@ -230,7 +360,6 @@
       if (fired) {
         event.preventDefault();
         event.stopPropagation();
-        fired = false;
       }
       cancel();
     });
@@ -243,23 +372,6 @@
       fired = true;
       notifyTable(table);
     });
-  }
-
-  function notifyMermaid(node) {
-    clearSelection();
-    var source = node.getAttribute('data-mermaid-source') || '';
-    if (!source) return;
-    var index = parseInt(node.getAttribute('data-mermaid-index') || '-1', 10);
-    if (isNaN(index) || index < 0) {
-      index = Array.prototype.indexOf.call(document.querySelectorAll('.mermaid'), node);
-    }
-    try {
-      if (window.Android && typeof window.Android.onMermaidLongPress === 'function') {
-        window.Android.onMermaidLongPress(index, source);
-      }
-    } catch (e) {
-      /* the page also runs in a plain browser preview */
-    }
   }
 
   function attachMermaid(node) {
@@ -317,7 +429,6 @@
       if (fired) {
         event.preventDefault();
         event.stopPropagation();
-        fired = false;
       }
       cancel();
     });
@@ -332,100 +443,160 @@
     });
   }
 
-  // Hold on a block drawn by CodeMirror's live preview. CodeMirror handles
-  // touch events itself, so these listeners run first, in the capture phase,
-  // and the page's own per-element handlers above skip the editor.
-  var holdTimer = null;
-  var holdTarget = null;
-  var holdClass = '';
-  var holdX = 0;
-  var holdY = 0;
-  var holdFired = false;
+  // --- hold and tap on the editor's drawn blocks and objects ---------------
 
-  function cancelHold() {
-    if (holdTimer) {
-      clearTimeout(holdTimer);
-      holdTimer = null;
+  var tracking = null;
+
+  function clearHoldClass() {
+    if (!tracking) return;
+    var element = tracking.info.element;
+    if (!element || !element.classList) return;
+    element.classList.remove('poznnote-longpress');
+    element.classList.remove('poznnote-table-longpress');
+    element.classList.remove('poznnote-mermaid-longpress');
+    element.classList.remove('poznnote-object-longpress');
+  }
+
+  function holdClassFor(info) {
+    if (info.kind === 'table') return 'poznnote-table-longpress';
+    if (info.kind === 'mermaid') return 'poznnote-mermaid-longpress';
+    if (info.kind === 'excalidraw') return 'poznnote-longpress';
+    return 'poznnote-object-longpress';
+  }
+
+  function objectLongPress(info) {
+    if (info.kind === 'table') notifyTable(info.element);
+    else if (info.kind === 'mermaid') notifyMermaid(info.element);
+    else if (info.kind === 'excalidraw') notify(containerIndex(info.element));
+    else notifyObject(info.kind, objectPayload(info));
+  }
+
+  function startTracking(info, x, y) {
+    stopTracking();
+    tracking = { info: info, x: x, y: y, moved: false, fired: false, timer: null };
+    // A link is opened by a tap and edited by a hold; no menu of its own.
+    if (info.kind === 'link') return;
+    if (info.kind === 'media' && info.media && info.media.tagName === 'IFRAME') return;
+    var delay = info.kind === 'table' ? TABLE_HOLD_MS : HOLD_MS;
+    tracking.timer = setTimeout(function () {
+      if (!tracking) return;
+      tracking.timer = null;
+      tracking.fired = true;
+      clearSelection();
+      clearHoldClass();
+      objectLongPress(tracking.info);
+    }, delay);
+    clearHoldClass();
+    if (info.element && info.element.classList) {
+      info.element.classList.add(holdClassFor(info));
     }
-    if (holdTarget && holdClass) holdTarget.classList.remove(holdClass);
-    holdTarget = null;
-    holdClass = '';
-    holdFired = false;
   }
 
-  function notifyBlock(target) {
-    var tag = target.tagName ? target.tagName.toLowerCase() : '';
-    if (tag === 'table') {
-      notifyTable(target);
-    } else if (target.classList && target.classList.contains('mermaid')) {
-      notifyMermaid(target);
-    } else {
-      notify(containerIndex(target));
-    }
+  function stopTracking() {
+    if (tracking && tracking.timer) clearTimeout(tracking.timer);
+    clearHoldClass();
+    tracking = null;
   }
 
-  function beginHold(target, x, y) {
-    cancelHold();
-    var tag = target.tagName ? target.tagName.toLowerCase() : '';
-    var isTable = tag === 'table';
-    var isMermaid = target.classList && target.classList.contains('mermaid');
-    holdClass = isTable ? 'poznnote-table-longpress'
-      : isMermaid ? 'poznnote-mermaid-longpress' : 'poznnote-longpress';
-    holdX = x;
-    holdY = y;
-    holdTarget = target;
-    target.classList.add(holdClass);
-    holdTimer = setTimeout(function () {
-      holdTimer = null;
-      holdFired = true;
-      target.classList.remove(holdClass);
-      notifyBlock(target);
-    }, isTable ? TABLE_HOLD_MS : HOLD_MS);
-  }
-
-  function holdTargetFrom(node) {
-    if (!node || node.nodeType !== 1) return null;
-    if (!node.closest || !node.closest('.cm-editor')) return null;
-    return node.closest('table, .mermaid, .excalidraw-container');
+  function isTapObject(info) {
+    return info.kind === 'image' || info.kind === 'attachment' ||
+      info.kind === 'note' || info.kind === 'tasklist' || info.kind === 'link';
   }
 
   document.addEventListener('touchstart', function (event) {
     if (event.touches.length !== 1) {
-      cancelHold();
+      stopTracking();
       return;
     }
-    var target = holdTargetFrom(event.target);
-    if (target) beginHold(target, event.touches[0].clientX, event.touches[0].clientY);
-    else cancelHold();
+    var info = objectInfo(event.target);
+    if (!info) {
+      stopTracking();
+      return;
+    }
+    if ((info.kind === 'table' || info.kind === 'mermaid' || info.kind === 'excalidraw') &&
+        !event.target.closest('.cm-editor')) {
+      stopTracking();
+      return;
+    }
+    startTracking(info, event.touches[0].clientX, event.touches[0].clientY);
   }, { capture: true, passive: true });
 
   document.addEventListener('touchmove', function (event) {
-    if (!holdTimer || event.touches.length !== 1) return;
-    var dx = event.touches[0].clientX - holdX;
-    var dy = event.touches[0].clientY - holdY;
-    if (Math.abs(dx) > MOVE_PX || Math.abs(dy) > MOVE_PX) cancelHold();
+    if (!tracking || event.touches.length !== 1) return;
+    var dx = event.touches[0].clientX - tracking.x;
+    var dy = event.touches[0].clientY - tracking.y;
+    if (Math.abs(dx) > MOVE_PX || Math.abs(dy) > MOVE_PX) {
+      tracking.moved = true;
+      if (tracking.timer) {
+        clearTimeout(tracking.timer);
+        tracking.timer = null;
+      }
+      clearHoldClass();
+    }
   }, { capture: true, passive: true });
 
   document.addEventListener('touchend', function (event) {
-    if (holdFired) {
+    if (!tracking) return;
+    var info = tracking.info;
+    var fired = tracking.fired;
+    var moved = tracking.moved;
+    if (tracking.timer) clearTimeout(tracking.timer);
+    stopTracking();
+    if (fired) {
       event.preventDefault();
       event.stopPropagation();
+      return;
     }
-    cancelHold();
+    if (!moved && isTapObject(info)) {
+      if (tapObject(info.kind, objectPayload(info))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
   }, { capture: true });
 
-  document.addEventListener('touchcancel', cancelHold, { capture: true });
+  document.addEventListener('touchcancel', stopTracking, { capture: true });
 
   // A held finger on a drawn block makes the browser open its context menu
   // (text selection) after about half a second; take that as the hold.
   document.addEventListener('contextmenu', function (event) {
-    var target = holdTargetFrom(event.target);
-    if (!target) return;
+    var info = objectInfo(event.target);
+    if (!info || info.kind === 'link') return;
+    if ((info.kind === 'table' || info.kind === 'mermaid' || info.kind === 'excalidraw') &&
+        !event.target.closest('.cm-editor')) return;
     event.preventDefault();
     event.stopPropagation();
-    cancelHold();
-    notifyBlock(target);
+    if (tracking && tracking.timer) clearTimeout(tracking.timer);
+    stopTracking();
+    objectLongPress(info);
   }, { capture: true });
+
+  // --- an "open" button on embeds, whose frames swallow touch events ------
+
+  function attachEmbedButton(frame) {
+    if (!objectsEnabled() || !frame || framesMarked.has(frame)) return;
+    var wrapper = frame.closest('.cm-live-media') || frame.parentElement;
+    if (!wrapper) return;
+    framesMarked.add(frame);
+    if (window.getComputedStyle(wrapper).position === 'static') {
+      wrapper.style.position = 'relative';
+    }
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'poznnote-embed-open';
+    button.setAttribute('contenteditable', 'false');
+    button.setAttribute('aria-label', 'Open in browser');
+    button.textContent = '\u2197';
+    button.addEventListener('touchstart', function (event) {
+      event.stopPropagation();
+    }, { passive: true });
+    button.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      tapObject('media', mediaPayload(frame));
+    });
+    wrapper.appendChild(button);
+  }
 
   function scan() {
     var nodes = document.querySelectorAll('.excalidraw-container');
@@ -434,6 +605,8 @@
     for (var t = 0; t < tables.length; t += 1) attachTable(tables[t]);
     var diagrams = document.querySelectorAll('.mermaid');
     for (var d = 0; d < diagrams.length; d += 1) attachMermaid(diagrams[d]);
+    var frames = document.querySelectorAll('iframe');
+    for (var f = 0; f < frames.length; f += 1) attachEmbedButton(frames[f]);
   }
 
   if (document.readyState === 'loading') {
