@@ -78,7 +78,9 @@
           code.classList.contains('mermaid')) {
         return;
       }
-      if (lineNumbers) {
+      // A bare block (no language label) holds text, not code: Poznote 7.1
+      // gives it no line-number gutter even when the account setting is on.
+      if (lineNumbers && !isUntaggedCodeBlock(code)) {
         enableCodeLineNumbers(code);
       } else {
         disableCodeLineNumbers(code);
@@ -86,19 +88,91 @@
     });
   }
 
+  function isUntaggedCodeBlock(code) {
+    var pre = code.parentElement;
+    var language = (code.getAttribute('data-language') ||
+      (pre ? pre.getAttribute('data-language') : '') || '').trim();
+    if (language) return false;
+    return !/(?:^|\s)(?:language|lang)-\S+/.test(code.className || '');
+  }
+
+  // Split a code block into one document fragment per line while keeping the
+  // inline markup (bold, italic, underline, highlight, colours) inside each
+  // line. Text nodes are split at newlines; open elements are cloned on the
+  // next line so a span that crosses a newline stays valid.
+  function splitCodeElementIntoLines(code) {
+    var lines = [];
+    var current = document.createDocumentFragment();
+    var openStack = [];
+
+    function appendTarget() {
+      return openStack.length ? openStack[openStack.length - 1] : current;
+    }
+
+    function newLine() {
+      lines.push(current);
+      current = document.createDocumentFragment();
+      var previousChain = openStack;
+      openStack = [];
+      var parent = current;
+      for (var i = 0; i < previousChain.length; i++) {
+        var clone = previousChain[i].cloneNode(false);
+        parent.appendChild(clone);
+        openStack.push(clone);
+        parent = clone;
+      }
+    }
+
+    function walk(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        var parts = (node.nodeValue || '').split('\n');
+        for (var i = 0; i < parts.length; i++) {
+          if (i > 0) newLine();
+          if (parts[i]) appendTarget().appendChild(document.createTextNode(parts[i]));
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.tagName === 'BR') {
+        newLine();
+        return;
+      }
+      var clone = node.cloneNode(false);
+      appendTarget().appendChild(clone);
+      openStack.push(clone);
+      for (var child = node.firstChild; child; child = child.nextSibling) {
+        walk(child);
+      }
+      openStack.pop();
+    }
+
+    for (var child = code.firstChild; child; child = child.nextSibling) {
+      walk(child);
+    }
+    lines.push(current);
+    return lines;
+  }
+
   function enableCodeLineNumbers(code) {
     if (code.classList.contains('code-line-numbers')) return;
-    var text = code.textContent || '';
-    if (text.charAt(text.length - 1) === '\n') text = text.slice(0, -1);
-    var lines = text.split('\n');
-    code.textContent = '';
+    var lines = splitCodeElementIntoLines(code);
+    // A trailing newline yields a final empty fragment; don't number it.
+    if (lines.length > 1 && !lines[lines.length - 1].hasChildNodes()) {
+      lines.pop();
+    }
+    if (lines.length < 2) return;
+    var wrapped = document.createDocumentFragment();
     lines.forEach(function (line) {
       var span = document.createElement('span');
       span.className = 'code-line';
-      // Keep empty lines as tall as the others.
-      span.textContent = line.length ? line : '\u00A0';
-      code.appendChild(span);
+      span.appendChild(line);
+      // A newline inside the span keeps blank lines one row tall and makes
+      // manual selection copy lossless (same structure as the web UI).
+      span.appendChild(document.createTextNode('\n'));
+      wrapped.appendChild(span);
     });
+    code.textContent = '';
+    code.appendChild(wrapped);
     code.classList.add('code-line-numbers');
     code.style.setProperty('--code-line-number-digits', Math.max(2, String(lines.length).length) + 'ch');
   }
@@ -106,10 +180,18 @@
   function disableCodeLineNumbers(code) {
     if (!code.classList.contains('code-line-numbers')) return;
     var lines = [];
-    code.querySelectorAll('.code-line').forEach(function (line) {
-      lines.push(line.textContent === '\u00A0' ? '' : line.textContent);
+    for (var child = code.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('code-line')) {
+        lines.push(child);
+      }
+    }
+    var fragment = document.createDocumentFragment();
+    lines.forEach(function (line, index) {
+      while (line.firstChild) fragment.appendChild(line.firstChild);
+      if (index < lines.length - 1) fragment.appendChild(document.createTextNode('\n'));
     });
-    code.textContent = lines.join('\n');
+    code.textContent = '';
+    code.appendChild(fragment);
     code.classList.remove('code-line-numbers');
     code.style.removeProperty('--code-line-number-digits');
   }

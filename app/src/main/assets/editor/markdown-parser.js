@@ -415,7 +415,7 @@ function _mdRenderLinkText(linkText) {
     }
     html += _mdEscapeInlineText(linkText.slice(last));
 
-    html = html.replace(/(^|[\s(])(https?:\/\/(?:(?!&lt;|&gt;)[^\s<\x00])+)/g, function (whole, prefix, url) {
+    html = html.replace(/((?:^|[\s(])[*_~]*)(https?:\/\/(?:(?!&lt;|&gt;)[^\s<\x00])+)/g, function (whole, prefix, url) {
         var parts = _mdSplitAutolinkTrailing(url);
         return parts[0] ? prefix + protect(parts[0]) + parts[1] : whole;
     });
@@ -471,7 +471,8 @@ function _mdIsSyntaxHighlightLanguage(language) {
 
 function _mdIsPlainFormattingCodeBlockLanguage(language) {
     const normalizedLanguage = language ? language.trim().toLowerCase() : '';
-    return normalizedLanguage !== '' && (_mdIsPlainCodeBlockLanguage(normalizedLanguage) || !_mdIsSyntaxHighlightLanguage(normalizedLanguage));
+    // A bare ``` counts: its text takes formatting too, as in Poznote 7.1.
+    return normalizedLanguage === '' || _mdIsPlainCodeBlockLanguage(normalizedLanguage) || !_mdIsSyntaxHighlightLanguage(normalizedLanguage);
 }
 
 function _mdGetPlainCodeBlockDisplayLanguage(language) {
@@ -835,6 +836,10 @@ function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStart
     var codeLineAttr = ' data-line="' + codeBlockStartLine + '"';
 
     if (_mdIsPlainFormattingCodeBlockLanguage(codeBlockLang)) {
+        // A bare ``` has no badge and no line numbers: no data-language.
+        if (!codeBlockLang || !codeBlockLang.trim()) {
+            return '<pre' + codeLineAttr + '><code>' + _mdRenderPlainCodeBlockContent(codeContent) + '</code></pre>';
+        }
         var plainCodeBlockLang = _mdEscapeHtml(_mdGetPlainCodeBlockDisplayLanguage(codeBlockLang));
         return '<pre' + codeLineAttr + ' data-language="' + plainCodeBlockLang + '"><code data-language="' + plainCodeBlockLang + '">' + _mdRenderPlainCodeBlockContent(codeContent) + '</code></pre>';
     }
@@ -852,10 +857,15 @@ function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStart
  * Builds the <table> markup from the collected rows. `renderCell` renders a
  * cell's inline markdown (parseMarkdown passes its applyInlineStyles closure).
  */
-function _mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, renderCell) {
+function _mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, renderCell, columnWidths) {
+    var widths = columnWidths || [];
+    var columnCount = tableRows.reduce(function (count, row) {
+        return Math.max(count, row.cells.length);
+    }, 0);
     // In a box of its own, which scrolls sideways when the table does not fit
     // the note (css/markdown.css, #1701)
-    var tableHtml = '<div class="markdown-table-scroll"><table data-start-line="' + tableStartLine + '">';
+    var tableHtml = '<div class="markdown-table-scroll"><table data-start-line="' + tableStartLine + '"' +
+        _mdTableWidthAttr(widths, columnCount) + '>';
 
     for (var r = 0; r < tableRows.length; r++) {
         var row = tableRows[r];
@@ -865,7 +875,8 @@ function _mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, renderCe
         for (var c = 0; c < row.cells.length; c++) {
             var alignment = tableAlignments[c];
             var cellHtml = renderCell(row.cells[c]);
-            var cellStyle = (alignment ? 'text-align: ' + alignment + ';' : '') + _mdTableCellMinWidth(cellHtml);
+            var cellStyle = (alignment ? 'text-align: ' + alignment + ';' : '') +
+                (widths[c] ? _mdTableColumnWidthStyle(widths[c]) : _mdTableCellMinWidth(cellHtml));
             var styleAttr = cellStyle ? ' style="' + cellStyle + '"' : '';
             // Formula cells (js/table-formulas.js) are marked for the table menu
             var formulaAttr = row.formulas && row.formulas[c] ? ' data-md-formula="' + row.formulas[c] + '"' : '';
@@ -875,6 +886,29 @@ function _mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, renderCe
     }
 
     return tableHtml + '</table></div>';
+}
+
+/*
+ * A column given a width (<!-- col-widths: ... --> above the table,
+ * markdown-source.js) has exactly that width: its text wraps inside, long
+ * words included. Same style as in Poznote 7.1.
+ */
+function _mdTableColumnWidthStyle(width) {
+    return 'width: ' + width + 'px; min-width: ' + width + 'px; overflow-wrap: anywhere;';
+}
+
+/*
+ * A table takes the note's width; one whose every column has a width takes
+ * their sum instead. data-col-widths tells the table menu there are widths
+ * to reset.
+ */
+function _mdTableWidthAttr(widths, columnCount) {
+    var sized = 0;
+    for (var c = 0; c < columnCount; c++) {
+        if (widths[c]) sized++;
+    }
+    if (!sized) return '';
+    return ' data-col-widths="1"' + (sized === columnCount ? ' style="width: auto;"' : '');
 }
 
 /*
@@ -1806,7 +1840,7 @@ function parseMarkdown(text) {
             // An address stops at a placeholder (\x00…) and at an escaped < or >:
             // swallowing a protected span put its tag inside href="…", whose
             // quote then let the span's style write attributes of the link
-            var urlRegex = /(^|[\s(])((?:https?:\/\/)(?:(?!&lt;|&gt;)[^\s<\x00])+)/g;
+            var urlRegex = /((?:^|[\s(])[*_~]*)((?:https?:\/\/)(?:(?!&lt;|&gt;)[^\s<\x00])+)/g;
             return input.replace(urlRegex, function (match, prefix, url) {
                 var parts = _mdSplitAutolinkTrailing(url);
                 url = parts[0];
@@ -2119,6 +2153,9 @@ function parseMarkdown(text) {
         }
     }
 
+    // Widths read on the line above the table being rendered
+    let pendingColumnWidths = null;
+
     for (let i = 0; i < lines.length; i++) {
         let line = lines[i];
 
@@ -2296,6 +2333,17 @@ function parseMarkdown(text) {
             continue;
         }
 
+        // The column widths of the table right below (markdown-source.js):
+        // not shown, they go to the table. Above anything else, it is text.
+        var columnWidthsMatch = typeof parseMarkdownColumnWidthsLine === 'function'
+            ? parseMarkdownColumnWidthsLine(line)
+            : null;
+        if (columnWidthsMatch && isMarkdownTableStart(lines[i + 1] || '', lines[i + 2] || '')) {
+            flushParagraph();
+            pendingColumnWidths = columnWidthsMatch;
+            continue;
+        }
+
         // A line aligned the GitHub README way, <p align="center">text</p>
         // (js/markdown-formatting.js applyMarkdownAlignment), the text inside
         // still Markdown. The tag is escaped here. Consecutive lines with the
@@ -2440,8 +2488,9 @@ function parseMarkdown(text) {
                 if (typeof window !== 'undefined' && window.pzTableFormulas) {
                     window.pzTableFormulas.resolveMarkdownRows(tableRows);
                 }
-                result.push(_mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, applyInlineStyles));
+                result.push(_mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, applyInlineStyles, pendingColumnWidths));
             }
+            pendingColumnWidths = null;
             continue;
         }
 

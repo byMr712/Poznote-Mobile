@@ -250,6 +250,11 @@ th, td {
   vertical-align: top;
 }
 th { background: var(--surface); font-weight: 600; }
+/* Tables scroll in their wrapper, so the table itself can keep its layout
+   and honour the column widths Poznote 7.1 writes above it. */
+.markdown-table-scroll { overflow-x: auto; }
+.markdown-table-scroll table { display: table; width: 100%; min-width: 100%; }
+.markdown-table-scroll table[data-col-widths] { min-width: 0; }
 
 input[type="checkbox"] {
   width: 17px;
@@ -307,6 +312,16 @@ li:has(> input[type="checkbox"]) { list-style: none; }
 .cm-placeholder { color: var(--text-subtle); }
 .cm-live-preview { font-family: inherit; }
 .cm-live-preview .cm-line { font-size: 16px; }
+/* A bare code block has no badge, so its opening line needs less room. */
+.cm-live-preview .cm-line.cm-live-code-open.cm-live-code-open-bare {
+  height: 20px;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+/* Live-preview links are not underlined; a struck-out link keeps its line. */
+.cm-live-preview .cm-live-link { color: var(--accent); text-decoration: none; }
+.cm-live-preview .cm-live-link .poznote-cm-strikethrough { text-decoration: line-through; }
 
 .poznote-cm-heading, .poznote-cm-heading1, .poznote-cm-heading2, .poznote-cm-heading3,
 .poznote-cm-heading4, .poznote-cm-heading5, .poznote-cm-heading6 {
