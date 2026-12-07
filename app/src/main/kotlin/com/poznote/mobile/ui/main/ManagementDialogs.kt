@@ -240,6 +240,7 @@ fun WorkspaceCreateDialog(
 @Composable
 fun WorkspaceEditDialog(
     workspace: Workspace,
+    permanentDelete: Boolean,
     onDismiss: () -> Unit,
     onSave: (newName: String, tags: String, color: String?) -> Unit,
     onDelete: () -> Unit,
@@ -261,8 +262,16 @@ fun WorkspaceEditDialog(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить пространство?") },
-            text = { Text("Папки пространства «${workspace.name}» будут удалены. Заметки не пропадут: сервер перенесёт их в другое пространство.") },
+            title = { Text(if (permanentDelete) "Удалить пространство навсегда?" else "Удалить пространство?") },
+            text = {
+                Text(
+                    if (permanentDelete) {
+                        "Пространство «${workspace.name}» и всё его содержимое — заметки, папки, вложения, публичные ссылки и доступы — будут удалены безвозвратно. Это действие нельзя отменить."
+                    } else {
+                        "Папки пространства «${workspace.name}» будут удалены. Заметки не пропадут: сервер перенесёт их в другое пространство."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

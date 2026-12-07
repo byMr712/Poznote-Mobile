@@ -14,6 +14,7 @@ class ServerFeaturesTest {
         assertFalse(features.sharedWorkspaceApi)
         assertFalse(features.workspaceSharesApi)
         assertFalse(features.sharedItemContentApi)
+        assertFalse(features.workspaceDeletePermanent)
     }
 
     @Test
@@ -25,7 +26,16 @@ class ServerFeaturesTest {
         assertTrue(features.workspaceSharesApi)
         assertTrue(features.sharedItemContentApi)
         assertTrue(features.kanbanFields)
+        assertFalse(features.workspaceDeletePermanent)
         assertTrue(features.defaultNoteType == "markdown")
+    }
+
+    @Test
+    fun workspaceDeleteBecamePermanentIn702() {
+        assertFalse(ServerFeatures.from("7.0.1").workspaceDeletePermanent)
+        assertTrue(ServerFeatures.from("7.0.2").workspaceDeletePermanent)
+        assertTrue(ServerFeatures.from("7.1.0").workspaceDeletePermanent)
+        assertTrue(ServerFeatures.from("8.0.0").workspaceDeletePermanent)
     }
 
     @Test
@@ -35,6 +45,7 @@ class ServerFeaturesTest {
         assertFalse(features.sharedWorkspaceApi)
         assertFalse(features.workspaceSharesApi)
         assertFalse(features.sharedItemContentApi)
+        assertFalse(features.workspaceDeletePermanent)
     }
 
     @Test
@@ -43,6 +54,7 @@ class ServerFeaturesTest {
         assertTrue(features.richTextNotes)
         assertTrue(features.noteConversion)
         assertFalse(features.sharedWorkspaceApi)
+        assertFalse(features.workspaceDeletePermanent)
         assertTrue(features.defaultNoteType == "note")
     }
 
@@ -56,5 +68,6 @@ class ServerFeaturesTest {
         assertFalse(features.workspaceSharesApi)
         assertFalse(features.sharedItemContentApi)
         assertFalse(features.kanbanFields)
+        assertTrue(features.workspaceDeletePermanent)
     }
 }

@@ -928,6 +928,7 @@ fun NotesScreen(
     workspaceEdit?.let { workspace ->
         WorkspaceEditDialog(
             workspace = workspace,
+            permanentDelete = state.serverFeatures.workspaceDeletePermanent,
             onDismiss = { workspaceEdit = null },
             onSave = { name, tags, color ->
                 vm.updateWorkspace(

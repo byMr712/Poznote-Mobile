@@ -19,6 +19,8 @@ data class ServerFeatures(
     val workspaceSharesApi: Boolean,
     val sharedItemContentApi: Boolean,
     val kanbanFields: Boolean,
+    /** Poznote 7.0.2 deletes a workspace for good instead of moving its notes. */
+    val workspaceDeletePermanent: Boolean,
 ) {
     val defaultNoteType: String get() = if (richTextNotes) "note" else "markdown"
 
@@ -37,13 +39,19 @@ data class ServerFeatures(
             workspaceSharesApi = false,
             sharedItemContentApi = false,
             kanbanFields = false,
+            workspaceDeletePermanent = true,
         )
 
         fun from(version: String?): ServerFeatures {
             val text = version?.trim().orEmpty()
-            val major = Regex("""^v?(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull()
+            val parsed = Regex("""^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?""").find(text)
+            val major = parsed?.groupValues?.get(1)?.toIntOrNull()
+            val minor = parsed?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            val patch = parsed?.groupValues?.get(3)?.toIntOrNull() ?: 0
             val beta = text.contains("beta", ignoreCase = true)
             val modern = major != null && major >= 7 && !beta
+            val workspaceDeletePermanent = modern &&
+                (major > 7 || (major == 7 && (minor > 0 || patch >= 2)))
             return ServerFeatures(
                 major = major,
                 version = text.takeIf { it.isNotBlank() },
@@ -53,6 +61,7 @@ data class ServerFeatures(
                 workspaceSharesApi = modern,
                 sharedItemContentApi = modern,
                 kanbanFields = modern,
+                workspaceDeletePermanent = workspaceDeletePermanent,
             )
         }
     }
