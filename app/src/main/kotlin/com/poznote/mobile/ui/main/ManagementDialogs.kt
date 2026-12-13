@@ -83,6 +83,8 @@ import com.poznote.mobile.ui.theme.PoznoteSurface
 import com.poznote.mobile.ui.theme.selectionChipColors
 import com.poznote.mobile.ui.theme.selectionChipElevation
 import com.poznote.mobile.ui.theme.NoteColors
+import com.poznote.mobile.util.MIN_SHARE_PASSWORD_LENGTH
+import com.poznote.mobile.util.isSharePasswordTooShort
 
 @Composable
 fun ManagementTextDialog(
@@ -541,6 +543,16 @@ fun FolderShareDialog(
                         keyboardType = KeyboardType.Password,
                         isPassword = true,
                     )
+                    Text(
+                        if (isSharePasswordTooShort(password)) {
+                            "Минимум $MIN_SHARE_PASSWORD_LENGTH символов."
+                        } else {
+                            "Посетитель введёт пароль перед просмотром."
+                        },
+                        color = if (isSharePasswordTooShort(password)) palette.danger else palette.textMuted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     FolderShareLabel("Короткий адрес (необязательно)")
                     AppShareTextField(
                         value = customToken,
@@ -556,7 +568,7 @@ fun FolderShareDialog(
                     Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = { vm.createFolderShare(folder.id, theme, indexable, password.trim(), customToken.trim()) },
-                        enabled = !busy,
+                        enabled = !busy && !isSharePasswordTooShort(password),
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
                         shape = RoundedCornerShape(9.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -633,10 +645,19 @@ fun FolderShareDialog(
                         keyboardType = KeyboardType.Password,
                         isPassword = true,
                     )
+                    if (isSharePasswordTooShort(passwordDraft, share?.passwordValue)) {
+                        Text(
+                            "Минимум $MIN_SHARE_PASSWORD_LENGTH символов.",
+                            color = palette.danger,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = { vm.updateFolderShare(folder.id, password = passwordDraft.trim()) },
-                            enabled = !busy && passwordDraft.isNotBlank(),
+                            enabled = !busy && passwordDraft.isNotBlank() &&
+                                !isSharePasswordTooShort(passwordDraft, share?.passwordValue),
                         ) { Text("Сохранить пароль", fontSize = 12.sp) }
                         if (share?.hasPassword == true) {
                             TextButton(

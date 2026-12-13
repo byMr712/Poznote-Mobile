@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
@@ -532,6 +533,20 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
 
     fun openAttachment(attachment: Attachment, href: String) {
         val sourceNote = attachmentNoteIdFrom(href) ?: note.id
+        // A draw.io diagram needs the server's viewer (Poznote 7.2); the
+        // phone has no drawing engine for the XML. In local mode the file is
+        // downloaded and handed to an installed app, as before.
+        if (attachment.isDrawio && !state.localMode) {
+            val query = buildString {
+                append("note=").append(sourceNote)
+                append("&attachment=").append(Uri.encode(attachment.id))
+                state.workspace?.takeIf { it.isNotBlank() }?.let {
+                    append("&workspace=").append(Uri.encode(it))
+                }
+            }
+            openUrl("${serverRoot.trimEnd('/')}/drawio_viewer.php?$query")
+            return
+        }
         vm.downloadAttachment(sourceNote, attachment) { file ->
             if (file == null) {
                 AppToast.show(I18n.translate("Не удалось открыть файл"))
@@ -1255,6 +1270,12 @@ fun NoteScreen(state: AppUiState, vm: AppViewModel) {
                     onObjectTap = onMarkdownObjectTap,
                     onObjectLongPress = onMarkdownObjectLongPress,
                     onOverlayChanged = { webOverlayOpen = it },
+                    onBlockReference = { reference ->
+                        clipboard.setText(AnnotatedString(reference))
+                        AppToast.show(I18n.translate("Ссылка на блок скопирована"))
+                    },
+                    noteId = note.id,
+                    noteTitle = title,
                     initialScrollFraction = vm.scrollPositionFor(noteScrollKey),
                     onScrollFractionChanged = { vm.saveScrollPosition(noteScrollKey, it) },
                 )
@@ -2393,6 +2414,7 @@ private fun FormattingBar(
 ) {
     val palette = LocalPoznotePalette.current
     var codeMenu by remember { mutableStateOf(false) }
+    var listMenu by remember { mutableStateOf(false) }
     var customLanguage by remember { mutableStateOf(false) }
     var customLanguageText by remember { mutableStateOf("") }
     Surface(color = palette.surfaceAlt) {
@@ -2410,11 +2432,9 @@ private fun FormattingBar(
                     Icons.Outlined.FormatStrikethrough to "strikethrough",
                     Icons.Outlined.LooksOne to "h1",
                     Icons.Outlined.LooksTwo to "h2",
-                    Icons.AutoMirrored.Outlined.FormatListBulleted to "list",
-                    Icons.Outlined.FormatListNumbered to "ordered-list",
-                    Icons.Outlined.Checklist to "checklist",
                     Icons.Outlined.FormatQuote to "quote",
                     Icons.Outlined.Link to "link",
+                    Icons.Outlined.Bookmark to "block-reference",
                 )
             } else {
                 listOf(
@@ -2440,6 +2460,36 @@ private fun FormattingBar(
                     enabled = !locked,
                     onClick = { onAction(action) },
                 )
+            }
+            if (isMarkdown) {
+                Box {
+                    ToolbarIcon(
+                        icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                        label = "Списки",
+                        enabled = !locked,
+                        onClick = { listMenu = true },
+                    )
+                    AppDropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
+                        listOf(
+                            Triple(Icons.AutoMirrored.Outlined.FormatListBulleted, "Маркированный список", "list"),
+                            Triple(Icons.Outlined.FormatListNumbered, "Нумерованный список", "ordered-list"),
+                            Triple(Icons.Outlined.FormatListNumbered, "Список буквами", "lettered-list"),
+                            Triple(Icons.Outlined.FormatListNumbered, "Римские цифры", "roman-list"),
+                            Triple(Icons.Outlined.Checklist, "Чек-лист", "checklist"),
+                        ).forEach { (icon, title, action) ->
+                            DropdownMenuItem(
+                                text = { Text(title) },
+                                leadingIcon = {
+                                    Icon(icon, contentDescription = null, tint = palette.textSecondary)
+                                },
+                                onClick = {
+                                    listMenu = false
+                                    onAction(action)
+                                },
+                            )
+                        }
+                    }
+                }
             }
             Box {
                 ToolbarIcon(
@@ -2639,9 +2689,12 @@ private fun toolbarLabel(action: String): String = when (action) {
     "h2" -> "Заголовок 2"
     "list" -> "Список"
     "ordered-list" -> "Нумерованный список"
+    "lettered-list" -> "Список буквами"
+    "roman-list" -> "Римские цифры"
     "checklist" -> "Чек-лист"
     "quote" -> "Цитата"
     "link" -> "Ссылка"
+    "block-reference" -> "Ссылка на блок"
     "color" -> "Цвет текста"
     "highlight" -> "Выделение"
     else -> action

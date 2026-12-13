@@ -49,6 +49,7 @@ data class TableData(
 object MarkdownTableTools {
     private val separatorCell = Regex("^:?-{3,}:?$")
     private val columnWidthsLine = Regex("""^ {0,3}<!--\s*col-widths:.*?-->\s*$""", RegexOption.IGNORE_CASE)
+    private val blockIdLine = Regex("""^ {0,3}\^[A-Za-z0-9-]{1,64}\s*$""")
 
     fun replaceAt(source: String, startLine: Int, tableIndex: Int, data: TableData): String? {
         val lines = source.split("\n").toMutableList()
@@ -81,8 +82,11 @@ object MarkdownTableTools {
         // The column widths belong to this table; do not leave the comment
         // behind as visible text once the table is gone (Poznote 7.1).
         val removeStart = if (start > 0 && columnWidthsLine.matches(lines[start - 1])) start - 1 else start
+        // A table can be named by a "^id" line right below it (Poznote 7.3).
+        // Leaving that line would make it name the previous block instead.
+        val removeEnd = if (end < lines.size && blockIdLine.matches(lines[end])) end + 1 else end
         val prefix = lines.subList(0, removeStart)
-        val suffix = lines.subList(end, lines.size)
+        val suffix = lines.subList(removeEnd, lines.size)
         return (prefix + suffix).joinToString("\n")
     }
 

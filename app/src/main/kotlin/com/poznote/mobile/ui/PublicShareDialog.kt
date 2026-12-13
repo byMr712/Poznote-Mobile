@@ -72,6 +72,8 @@ import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.Note
 import com.poznote.mobile.data.ShareState
+import com.poznote.mobile.util.MIN_SHARE_PASSWORD_LENGTH
+import com.poznote.mobile.util.isSharePasswordTooShort
 import com.poznote.mobile.ui.components.AppShareAccessChips
 import com.poznote.mobile.ui.components.AppShareLabel
 import com.poznote.mobile.ui.components.AppShareSection
@@ -208,8 +210,12 @@ fun PublicShareDialog(
                         isPassword = true,
                     )
                     Text(
-                        "Посетитель введёт пароль перед просмотром.",
-                        color = palette.textMuted,
+                        if (isSharePasswordTooShort(creationPassword)) {
+                            "Минимум $MIN_SHARE_PASSWORD_LENGTH символов."
+                        } else {
+                            "Посетитель введёт пароль перед просмотром."
+                        },
+                        color = if (isSharePasswordTooShort(creationPassword)) palette.danger else palette.textMuted,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -241,7 +247,7 @@ fun PublicShareDialog(
                             customToken = creationToken.trim(),
                         )
                     },
-                    enabled = !busy,
+                    enabled = !busy && !isSharePasswordTooShort(creationPassword),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accent,
                         contentColor = palette.onAccent,
@@ -446,10 +452,19 @@ fun PublicShareDialog(
                         keyboardType = KeyboardType.Password,
                         isPassword = true,
                     )
+                    if (isSharePasswordTooShort(passwordDraft, share?.passwordValue)) {
+                        Text(
+                            "Минимум $MIN_SHARE_PASSWORD_LENGTH символов.",
+                            color = palette.danger,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = { vm.updateShare(note.id, password = passwordDraft.trim()) },
-                            enabled = !busy && passwordDraft.isNotBlank(),
+                            enabled = !busy && passwordDraft.isNotBlank() &&
+                                !isSharePasswordTooShort(passwordDraft, share?.passwordValue),
                         ) { Text("Сохранить пароль", fontSize = 12.sp) }
                         if (share?.hasPassword == true) {
                             TextButton(

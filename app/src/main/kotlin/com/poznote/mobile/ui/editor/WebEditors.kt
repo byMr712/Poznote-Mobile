@@ -74,6 +74,10 @@ class WebEditorController {
         eval("window.insertInlineCode()")
     }
 
+    fun copyBlockReference() {
+        eval("window.copyBlockReference()")
+    }
+
     fun setReadOnly(readOnly: Boolean) {
         eval("window.setReadOnly(${readOnly})")
     }
@@ -119,6 +123,9 @@ fun MarkdownEditorView(
     onObjectTap: ((String, String) -> Unit)? = null,
     onObjectLongPress: ((String, String) -> Unit)? = null,
     onOverlayChanged: ((Boolean) -> Unit)? = null,
+    onBlockReference: ((String) -> Unit)? = null,
+    noteId: Int = 0,
+    noteTitle: String = "",
     sharedWorkspace: String? = null,
     initialScrollFraction: Float = 0f,
     onScrollFractionChanged: ((Float) -> Unit)? = null,
@@ -129,6 +136,7 @@ fun MarkdownEditorView(
     val currentLongPress by rememberUpdatedState(onExcalidrawLongPress)
     val currentTableLongPress by rememberUpdatedState(onTableLongPress)
     val currentMermaidLongPress by rememberUpdatedState(onMermaidLongPress)
+    val currentBlockReference by rememberUpdatedState(onBlockReference)
     val currentObjectTap by rememberUpdatedState(onObjectTap)
     val currentObjectLongPress by rememberUpdatedState(onObjectLongPress)
     val currentOverlayChanged by rememberUpdatedState(onOverlayChanged)
@@ -141,7 +149,7 @@ fun MarkdownEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=22",
+                asset = "file:///android_asset/editor/markdown.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=25",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -153,6 +161,7 @@ fun MarkdownEditorView(
                 onObjectTap = { kind, payload -> currentObjectTap?.invoke(kind, payload) },
                 onObjectLongPress = { kind, payload -> currentObjectLongPress?.invoke(kind, payload) },
                 onOverlayChanged = { open -> currentOverlayChanged?.invoke(open) },
+                onBlockReference = { value -> currentBlockReference?.invoke(value) },
                 onScrollChanged = { fraction -> currentScroll?.invoke(fraction) },
                 onReady = { pageReady = true },
             ).also {
@@ -174,6 +183,10 @@ fun MarkdownEditorView(
                 "window.initEditor(${JSONObject.quote(value)}, ${JSONObject.quote(theme.cssName)}, $readOnly, ${JSONObject.quote(serverRoot + "/")})",
                 null,
             )
+            view.evaluateJavascript(
+                "window.setNoteContext(${JSONObject.quote(noteId.toString())}, ${JSONObject.quote(noteTitle)})",
+                null,
+            )
             if (initialScrollFraction > 0f) {
                 view.evaluateJavascript("window.setScrollFraction($initialScrollFraction)", null)
             }
@@ -181,6 +194,13 @@ fun MarkdownEditorView(
             controller.ready = true
             initialized = true
         }
+    }
+    LaunchedEffect(pageReady, webView, noteId, noteTitle) {
+        if (!pageReady) return@LaunchedEffect
+        webView?.evaluateJavascript(
+            "window.setNoteContext(${JSONObject.quote(noteId.toString())}, ${JSONObject.quote(noteTitle)})",
+            null,
+        )
     }
     LaunchedEffect(theme) {
         if (initialized) controller.setTheme(theme)
@@ -239,7 +259,7 @@ fun MarkdownPreviewView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=22",
+                asset = "file:///android_asset/editor/preview.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=25",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -321,7 +341,7 @@ fun RichEditorView(
         factory = { ctx ->
             createWebView(
                 context = ctx,
-                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=19",
+                asset = "file:///android_asset/editor/rich.html?theme=${theme.cssName}&lang=${I18n.currentLanguage}&v=20",
                 serverRoot = serverRoot,
                 authHeader = authHeader,
                 userId = userId,
@@ -390,6 +410,7 @@ private fun createWebView(
     onObjectTap: ((String, String) -> Unit)? = null,
     onObjectLongPress: ((String, String) -> Unit)? = null,
     onOverlayChanged: ((Boolean) -> Unit)? = null,
+    onBlockReference: ((String) -> Unit)? = null,
     onScrollChanged: ((Float) -> Unit)? = null,
     onReady: () -> Unit,
 ): WebView {
@@ -452,7 +473,7 @@ private fun createWebView(
         }
         if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null ||
             onMermaidLongPress != null || onObjectTap != null || onObjectLongPress != null ||
-            onOverlayChanged != null || onScrollChanged != null
+            onOverlayChanged != null || onBlockReference != null || onScrollChanged != null
         ) {
             addJavascriptInterface(
                 object {
@@ -510,6 +531,13 @@ private fun createWebView(
                     }
 
                     @JavascriptInterface
+                    fun onBlockReference(reference: String) {
+                        onBlockReference?.let { callback ->
+                            Handler(Looper.getMainLooper()).post { callback(reference) }
+                        }
+                    }
+
+                    @JavascriptInterface
                     fun onEditorScroll(fraction: Float) {
                         onScrollChanged?.let { callback ->
                             Handler(Looper.getMainLooper()).post { callback(fraction) }
@@ -531,7 +559,8 @@ private fun fetchAuthenticated(
     cacheDir: File?,
 ): WebResourceResponse? {
     val url = uri.toString()
-    val cacheFile = cacheDir?.let { dir ->
+    // Note content changes; only attachments and other files are cached.
+    val cacheFile = if (uri.path.orEmpty().startsWith("/api/")) null else cacheDir?.let { dir ->
         val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
         val name = digest.joinToString("") { "%02x".format(it) }
         File(File(dir, "poznote-media"), name).apply { parentFile?.mkdirs() }
@@ -549,7 +578,11 @@ private fun fetchAuthenticated(
             if (mime.startsWith("text/") || mime.contains("json")) "UTF-8" else null,
             200,
             "OK",
-            mapOf("Content-Length" to file.length().toString(), "Cache-Control" to "max-age=86400"),
+            mapOf(
+                "Content-Length" to file.length().toString(),
+                "Cache-Control" to "max-age=86400",
+                "Access-Control-Allow-Origin" to "*",
+            ),
             file.inputStream(),
         )
     }
@@ -563,7 +596,11 @@ private fun fetchAuthenticated(
                 if (mime.startsWith("text/") || mime.contains("json")) "UTF-8" else null,
                 200,
                 "OK",
-                mapOf("Content-Length" to file.length().toString(), "Cache-Control" to "max-age=86400"),
+                mapOf(
+                    "Content-Length" to file.length().toString(),
+                    "Cache-Control" to "max-age=86400",
+                    "Access-Control-Allow-Origin" to "*",
+                ),
                 file.inputStream(),
             )
         }
@@ -579,14 +616,17 @@ private fun fetchAuthenticated(
         editorHttp.newCall(builder.build()).execute().use { response ->
             val mime = response.header("Content-Type")?.substringBefore(';') ?: "application/octet-stream"
             val bytes = response.body?.bytes() ?: ByteArray(0)
-            if (!response.isSuccessful || bytes.isEmpty()) return@use cachedResponse()
-            if (cacheFile != null) {
+            if (bytes.isEmpty()) return@use cachedResponse()
+            if (response.isSuccessful && cacheFile != null) {
                 runCatching {
                     cacheFile.writeBytes(bytes)
                     mimeFile?.writeText(mime)
                 }
             }
-            val headers = mutableMapOf("Cache-Control" to "max-age=3600")
+            val headers = mutableMapOf(
+                "Cache-Control" to "max-age=3600",
+                "Access-Control-Allow-Origin" to "*",
+            )
             headers["Content-Length"] = bytes.size.toString()
             WebResourceResponse(
                 mime,

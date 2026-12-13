@@ -653,6 +653,21 @@ var _MD_NOTE_EMBED_WIKI_LINE = /^[ \t]{0,3}!\[\[([^\]\n|#]+)(?:#([^\]\n|]*))?(?:
 var _MD_NOTE_EMBED_FILE_TARGET = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico|pdf|mp3|wav|m4a|ogg|oga|flac|aac|mp4|webm|mov|m4v|zip|excalidraw|canvas)$/i;
 var _MD_SECTION_SLUG_MAX_LENGTH = 80;
 
+// Block references (Poznote 7.3, the Obsidian syntax): " ^id" at the end of a
+// paragraph or list item line names that block, and "^id" alone on a line
+// names the block just above it (a table, a code block, a quote, a list).
+// The marker is not shown: it becomes an empty anchor carrying the id.
+var _MD_BLOCK_ID_LINE = /^[ \t]{0,3}\^([A-Za-z0-9-]{1,64})[ \t]*$/gm;
+var _MD_BLOCK_ID_END = /^((?! {0,3}#{1,6}(?:[ \t]|$))(?![ \t]*\|).*?\S)[ \t]+\^([A-Za-z0-9-]{1,64})[ \t]*$/gm;
+
+function _mdIsBlockId(id) {
+    return /[A-Za-z]/.test(String(id || ''));
+}
+
+function _mdBlockAnchorHtml(id) {
+    return '<span class="md-block-id" data-block-id="' + _mdEscapeHtml(id) + '"></span>';
+}
+
 // The slug a heading's text gives (poznoteSectionSlug() of js/outline-panel.js,
 // which is not on every page that parses Markdown)
 function _mdSectionSlug(text) {
@@ -674,7 +689,8 @@ function _mdNoteEmbedHtml(target) {
     var sectionAttr = section ? ' data-section="' + _mdEscapeHtml(section) + '"' : '';
     var label = String(target.label || '').trim();
     if (target.id) {
-        var slug = _mdSectionSlug(section);
+        // A block (^id) is not a heading the note can scroll to
+        var slug = section.charAt(0) === '^' ? '' : _mdSectionSlug(section);
         var hash = slug ? '#section-' + slug : '';
         return '<div class="note-embed" data-note-embed="' + target.id + '"' + sectionAttr + ' contenteditable="false">'
             + '<a class="note-embed-link" href="index.php?note=' + target.id + hash + '">' + _mdEscapeHtml(label) + '</a></div>';
@@ -1044,6 +1060,19 @@ function _mdListDelim(marker) {
     return /\)$/.test(String(marker || '')) ? ')' : '.';
 }
 
+// A continuation line of a list item (indented under it, no marker of its
+// own) is more text of the item on a line of its own, as in Poznote 7.4;
+// it used to be joined with a space. A task list gets the line break inside
+// its text span, after a nested list the text simply follows it.
+function _mdAppendListContinuation(itemHtml, inlineHtml) {
+    var open = String(itemHtml).replace(/<\/li>$/, '');
+    if (/<\/(?:ul|ol)>$/.test(open)) return open + inlineHtml + '</li>';
+    if (/^<li class="task-list-item"/.test(open) && /<\/span>$/.test(open)) {
+        return open.slice(0, -'</span>'.length) + '<br>' + inlineHtml + '</span></li>';
+    }
+    return open + '<br>' + inlineHtml + '</li>';
+}
+
 /*
  * Renders one (possibly nested) markdown list starting at `startIndex`, and
  * returns { items, endIndex, start }: the <li> markup and the index of the last source
@@ -1178,8 +1207,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                 let contIndent = currentLine.match(/^\s*/)[0].length;
                 if (contIndent > baseIndent) {
                     let lastIdx = listItems.length - 1;
-                    listItems[lastIdx] = listItems[lastIdx].replace(/<\/li>$/, '') +
-                        ' ' + ctx.renderInline(currentLine.trim()) + '</li>';
+                    listItems[lastIdx] = _mdAppendListContinuation(listItems[lastIdx], ctx.renderInline(currentLine.trim()));
                     currentIndex++;
                     continue;
                 }
@@ -1305,8 +1333,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
             if (nestedResult.items.length === 0) {
                 // "c." deeper in a lettered list cannot start a list of its
                 // own: it is text of the item above
-                listItems[lastIdx] = listItems[lastIdx].replace(/<\/li>$/, '') +
-                    ' ' + ctx.renderInline(currentLine.trim()) + '</li>';
+                listItems[lastIdx] = _mdAppendListContinuation(listItems[lastIdx], ctx.renderInline(currentLine.trim()));
                 currentIndex++;
                 continue;
             }
@@ -1474,6 +1501,22 @@ function parseMarkdown(text) {
     // We'll use placeholders and restore them later
     let protectedElements = [];
     let protectedIndex = 0;
+
+    // Block references: the marker becomes an anchor. Fenced and inline code
+    // are placeholders by now, and an escaped \^ is text, so neither is read
+    // as one.
+    function protectBlockId(id, source) {
+        let placeholder = '\x00PBLOCKID' + protectedIndex + '\x00';
+        protectedElements[protectedIndex] = _mdBlockAnchorHtml(id);
+        protectedIndex++;
+        return rememberPlaceholderSource(placeholder, source);
+    }
+    text = text.replace(_MD_BLOCK_ID_LINE, function (match, id) {
+        return _mdIsBlockId(id) ? protectBlockId(id, match) : match;
+    });
+    text = text.replace(_MD_BLOCK_ID_END, function (match, before, id) {
+        return _mdIsBlockId(id) ? before + protectBlockId(id, match.slice(before.length)) : match;
+    });
 
     // "Attachment links as cards" on: a plain link to an attachment alone on
     // its line ([name](/api/v1/notes/N/attachments/ID)) is drawn as a card
@@ -1893,7 +1936,7 @@ function parseMarkdown(text) {
         // Restore protected elements (images, links, spans, tags, iframes, videos, audio, and Excalidraw).
         // A link around an image ([![alt](src)](url)) holds the image's placeholder
         // in its text, so the restore runs again until nothing nested is left.
-        const protectedElementPattern = /\x00P(IMG|LNK|SPAN|TAG|IFRAME|VIDEO|AUDIO|EXCALIDRAW)(\d+)\x00/g;
+        const protectedElementPattern = /\x00P(IMG|LNK|SPAN|TAG|IFRAME|VIDEO|AUDIO|EXCALIDRAW|BLOCKID)(\d+)\x00/g;
         for (let pass = 0; pass < 3; pass++) {
             const restored = text.replace(protectedElementPattern, function (match, type, index) {
                 return protectedElements[parseInt(index)] || match;
@@ -2098,7 +2141,7 @@ function parseMarkdown(text) {
     let sourceLineNumbers = [];
     let placeholderShift = 0;
     for (let li = 0; li < lines.length; li++) {
-        let placeholders = lines[li].match(/\x00(?:MATHBLOCK|PEXCALIDRAW|PTASKEMBED|PATTCARD)\d+\x00/g);
+        let placeholders = lines[li].match(/\x00(?:MATHBLOCK|PEXCALIDRAW|PTASKEMBED|PATTCARD|PNOTEEMBED)\d+\x00/g);
         if (!placeholders) {
             sourceLineNumbers.push(li - placeholderShift);
             continue;
@@ -2187,8 +2230,10 @@ function parseMarkdown(text) {
             continue;
         }
 
-        // Indented code blocks: lines starting with 4 spaces or a tab
-        if (line.match(/^(    |\t)/)) {
+        // Indented code blocks: lines starting with 4 spaces or a tab. A line
+        // right under a paragraph cannot start one (Poznote 7.4); after a
+        // blank line it still does.
+        if (currentParagraph.length === 0 && line.match(/^(    |\t)/)) {
             flushParagraph();
             let indentedBlockStartLine = sourceLineOf(i);
             let indentedLines = [];
@@ -2205,6 +2250,19 @@ function parseMarkdown(text) {
             // still need to be swapped back for their (escaped) markdown source.
             result.push('<pre class="indented-pre" data-line="' + indentedBlockStartLine + '">' + restorePlaceholderSources(indentedLines.join('\n')) + '</pre>');
             continue;
+        }
+
+        // "^id" alone on its line names the block above and takes no room of
+        // its own; it is read by the note-embed hydration and block links.
+        let blockIdLineMatch = line.match(/^\s*\x00PBLOCKID(\d+)\x00\s*$/);
+        if (blockIdLineMatch) {
+            flushParagraph();
+            let anchor = protectedElements[parseInt(blockIdLineMatch[1], 10)] || '';
+            let idMatch = anchor.match(/data-block-id="([^"]*)"/);
+            if (idMatch) {
+                result.push('<div class="md-block-id-line" data-block-id="' + idMatch[1] + '" data-line="' + sourceLineOf(i) + '" hidden></div>');
+                continue;
+            }
         }
 
         let excalidrawMatch = line.match(/^\s*\x00PEXCALIDRAW(\d+)\x00\s*$/);

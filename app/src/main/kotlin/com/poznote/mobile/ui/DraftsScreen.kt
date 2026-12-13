@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.poznote.mobile.AppUiState
 import com.poznote.mobile.AppViewModel
 import com.poznote.mobile.data.FileCache
+import com.poznote.mobile.util.diffLines
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.PoznoteSurface
 import java.text.SimpleDateFormat
@@ -322,6 +324,7 @@ private fun ConflictDialog(state: AppUiState, vm: AppViewModel) {
     val palette = LocalPoznotePalette.current
     val draft = state.conflictDraft ?: return
     val server = state.conflictNote
+    var showDiff by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = vm::closeConflict,
@@ -355,19 +358,72 @@ private fun ConflictDialog(state: AppUiState, vm: AppViewModel) {
                         CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                     }
                 } else {
-                    PreviewBlock(
-                        title = "На устройстве",
-                        text = previewText(draft.content, draft.type),
-                        heading = draft.heading,
-                        tint = palette.accent,
-                    )
-                    if (server != null) {
+                    if (server != null && draft.type != "tasklist") {
+                        TextButton(
+                            onClick = { showDiff = !showDiff },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (showDiff) "Скрыть различия" else "Показать различия", fontSize = 11.sp)
+                        }
+                    }
+                    if (showDiff && server != null) {
+                        val lines = remember(draft.content, server.content) {
+                            diffLines(
+                                previewText(draft.content, draft.type, limit = 0),
+                                previewText(server.content, server.type, limit = 0),
+                            )
+                        }
+                        if (lines.none { it.kind != 0 }) {
+                            Text(
+                                "Содержимое совпадает. Отличаться могут только заголовок или теги.",
+                                color = palette.textMuted,
+                                fontSize = 11.sp,
+                            )
+                        } else {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 240.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                lines.forEach { line ->
+                                    val bg = when (line.kind) {
+                                        1 -> palette.success.copy(alpha = 0.14f)
+                                        -1 -> palette.danger.copy(alpha = 0.14f)
+                                        else -> palette.surface.copy(alpha = 0f)
+                                    }
+                                    Text(
+                                        (if (line.kind == 1) "+ " else if (line.kind == -1) "− " else "  ") + line.text,
+                                        color = when (line.kind) {
+                                            1 -> palette.success
+                                            -1 -> palette.danger
+                                            else -> palette.textMuted
+                                        },
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(bg)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                         PreviewBlock(
-                            title = "На сервере",
-                            text = previewText(server.content, server.type),
-                            heading = server.heading,
-                            tint = palette.warning,
+                            title = "На устройстве",
+                            text = previewText(draft.content, draft.type),
+                            heading = draft.heading,
+                            tint = palette.accent,
                         )
+                        if (server != null) {
+                            PreviewBlock(
+                                title = "На сервере",
+                                text = previewText(server.content, server.type),
+                                heading = server.heading,
+                                tint = palette.warning,
+                            )
+                        }
                     }
                 }
                 if (draft.type != "tasklist") {
@@ -439,7 +495,7 @@ private fun PreviewBlock(title: String, heading: String, text: String, tint: and
     }
 }
 
-private fun previewText(content: String, type: String?): String {
+private fun previewText(content: String, type: String?, limit: Int = 900): String {
     val raw = if (type == "note") {
         content
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
@@ -452,7 +508,8 @@ private fun previewText(content: String, type: String?): String {
     } else {
         content
     }
-    return raw.trim().take(900)
+    val trimmed = raw.trim()
+    return if (limit > 0) trimmed.take(limit) else trimmed
 }
 
 private fun formatDraftTime(time: Long): String =

@@ -177,6 +177,97 @@ p { margin: 0.7em 0; }
 ul, ol { padding-left: 1.55em; margin: 0.7em 0; }
 li { margin: 0.18em 0; }
 
+/* Poznote 7.2.2: every list draws its own marker on one column, whatever
+   its width. A bullet, a number, a letter and a task box alike start at
+   --pz-list-marker-start ems from the list's edge, and the text starts 2em
+   in (1.6em more per level). */
+:root {
+  --pz-list-marker-start: 0.4;
+}
+.markdown-body :is(ul, ol),
+.note-embed-body :is(ul, ol) {
+  list-style: none;
+  padding-left: 2em;
+}
+.markdown-body li,
+.note-embed-body li {
+  display: block;
+  position: relative;
+}
+.markdown-body ol,
+.note-embed-body ol {
+  counter-reset: item;
+}
+.markdown-body ol > li,
+.note-embed-body ol > li {
+  counter-increment: item;
+}
+.markdown-body :is(ul > li:not(.task-list-item), ol > li)::before,
+.note-embed-body :is(ul > li:not(.task-list-item), ol > li)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 100%;
+  min-width: calc((2 - var(--pz-list-marker-start)) * 1em);
+  text-align: left;
+  margin: 0;
+  font-weight: inherit;
+  white-space: pre;
+}
+.markdown-body ul > li:not(.task-list-item)::before,
+.note-embed-body ul > li:not(.task-list-item)::before {
+  content: "\2022";
+}
+.markdown-body ol > li::before,
+.note-embed-body ol > li::before {
+  content: counters(item, ".") ". ";
+  font-variant-numeric: tabular-nums;
+}
+.markdown-body ol.md-ol > li::before,
+.note-embed-body ol.md-ol > li::before {
+  content: counter(item, var(--pz-ol-style)) var(--pz-ol-delim);
+}
+.markdown-body ol.md-ol-lower-alpha,
+.note-embed-body ol.md-ol-lower-alpha { --pz-ol-style: lower-alpha; }
+.markdown-body ol.md-ol-upper-alpha,
+.note-embed-body ol.md-ol-upper-alpha { --pz-ol-style: upper-alpha; }
+.markdown-body ol.md-ol-lower-roman,
+.note-embed-body ol.md-ol-lower-roman { --pz-ol-style: lower-roman; }
+.markdown-body ol.md-ol-upper-roman,
+.note-embed-body ol.md-ol-upper-roman { --pz-ol-style: upper-roman; }
+.markdown-body ol.md-ol,
+.note-embed-body ol.md-ol { --pz-ol-delim: ". "; }
+.markdown-body ol.md-ol-paren,
+.note-embed-body ol.md-ol-paren { --pz-ol-delim: ") "; }
+.markdown-body :is(ul, ol) :is(ul, ol),
+.note-embed-body :is(ul, ol) :is(ul, ol) {
+  padding-left: 1.6em;
+}
+.markdown-body ul.task-list,
+.note-embed-body ul.task-list {
+  list-style: none;
+}
+.markdown-body li.task-list-item,
+.note-embed-body li.task-list-item {
+  list-style: none;
+  padding-left: 0;
+}
+.markdown-body li.task-list-item > input[type="checkbox"],
+.note-embed-body li.task-list-item > input[type="checkbox"] {
+  position: absolute;
+  left: calc((var(--pz-list-marker-start) - 2) * 1em);
+  top: calc(0.8em - 0.475em);
+  width: 0.95em;
+  height: 0.95em;
+  margin: 0;
+}
+.markdown-body li.task-list-item > ul,
+.markdown-body li.task-list-item > ol,
+.note-embed-body li.task-list-item > ul,
+.note-embed-body li.task-list-item > ol {
+  margin: 0.5em 0;
+}
+
 blockquote {
   margin: 1em 0;
   padding: 0.55em 0.95em;
@@ -322,6 +413,127 @@ li:has(> input[type="checkbox"]) { list-style: none; }
 /* Live-preview links are not underlined; a struck-out link keeps its line. */
 .cm-live-preview .cm-live-link { color: var(--accent); text-decoration: none; }
 .cm-live-preview .cm-live-link .poznote-cm-strikethrough { text-decoration: line-through; }
+
+/* Poznote 7.2.2/7.3/7.4 Live preview: block references, aligned list markers
+   and the corner of a bare code block. */
+.md-block-id-line { display: none !important; }
+.cm-live-preview .cm-content { --cm-live-em: 1em; }
+.cm-live-preview .cm-live-block-id { color: var(--text-subtle); }
+.cm-live-preview .cm-line.cm-live-li {
+  padding-left: calc((2 + 1.6 * var(--cm-live-list-depth, 0)) * var(--cm-live-em));
+}
+.cm-live-preview .cm-live-list-anchor {
+  display: inline-block;
+  width: 0;
+  direction: rtl;
+  text-indent: 0;
+  white-space: pre;
+}
+.cm-live-preview .cm-live-list-prefix {
+  display: inline-flex;
+  min-width: calc((2 - var(--pz-list-marker-start)) * var(--cm-live-em));
+  direction: ltr;
+}
+.cm-live-preview .cm-live-list-gap { flex: 1 0 auto; text-align: right; }
+.cm-live-preview .cm-live-list-indent {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: pre;
+}
+.cm-live-preview .cm-live-list-number,
+.cm-live-preview .cm-live-list-number * {
+  color: var(--text) !important;
+  font-variant-numeric: tabular-nums;
+}
+.cm-live-preview :is(.cm-live-bullet, .cm-live-task, .cm-live-task-bullet),
+.cm-live-preview :is(.cm-live-bullet, .cm-live-task, .cm-live-task-bullet) * {
+  color: transparent !important;
+}
+.cm-live-preview :is(.cm-live-bullet, .cm-live-task) { position: relative; }
+.cm-live-preview .cm-live-bullet::before {
+  content: "\2022";
+  position: absolute;
+  left: 0;
+  color: var(--text);
+}
+.cm-live-preview .cm-live-task {
+  display: inline-block;
+  width: 0.95em;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: pre;
+  cursor: pointer;
+}
+.cm-live-preview .cm-live-task::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.95em;
+  height: 0.95em;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  border: 1px solid var(--text-subtle);
+  border-radius: 3px;
+}
+.cm-live-preview .cm-live-task-checked::before {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+.cm-live-preview .cm-live-task-checked::after {
+  content: "";
+  position: absolute;
+  left: 0.33em;
+  top: 50%;
+  width: 0.28em;
+  height: 0.52em;
+  transform: translateY(-60%) rotate(45deg);
+  box-sizing: border-box;
+  border-right: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+}
+.cm-live-preview .cm-live-task-done,
+.cm-live-preview .cm-live-task-done * {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.cm-live-preview .cm-live-task-bullet {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: pre;
+  text-indent: -0.75em;
+}
+.cm-live-preview .cm-live-code-corner-gap { float: right; width: 28px; height: 16px; }
+.cm-live-preview .cm-line.cm-live-code:has(> .cm-live-code-corner-gap) { overflow-wrap: anywhere; }
+.cm-live-preview .cm-live-code-corner-gap + .cm-widgetBuffer { display: none; }
+.cm-live-preview .cm-live-block-gap { display: block; }
+
+/* The short confirmation of "Copy block reference", drawn over the page. */
+.poznote-editor-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 2147483647;
+  max-width: calc(100vw - 48px);
+  padding: 10px 15px;
+  border-radius: 9px;
+  background: rgba(24, 24, 27, 0.94);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  transform: translateX(-50%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+.poznote-editor-toast.is-leaving {
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+}
 
 .poznote-cm-heading, .poznote-cm-heading1, .poznote-cm-heading2, .poznote-cm-heading3,
 .poznote-cm-heading4, .poznote-cm-heading5, .poznote-cm-heading6 {

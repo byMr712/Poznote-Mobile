@@ -136,6 +136,20 @@
     if (!root) return null;
     if (target.closest('pre, code, .cm-live-code-block')) return null;
 
+    // An embedded note is one read-only object: a table or a diagram inside
+    // it opens the note, not the host note's tools. A link keeps its target.
+    var embedded = target.closest('.note-embed-body');
+    if (embedded) {
+      var embedLink = target.closest('a[href]');
+      if (embedLink) {
+        var embedHref = embedLink.getAttribute('href') || '';
+        if (/attachments\//i.test(embedHref)) return { kind: 'attachment', element: embedLink };
+        return { kind: 'link', element: embedLink };
+      }
+      var embed = embedded.closest('.note-embed');
+      return embed ? { kind: 'note', element: embed } : null;
+    }
+
     var table = target.closest('table');
     if (table) return { kind: 'table', element: table };
     var mermaid = target.closest('.mermaid');

@@ -4,6 +4,7 @@
   var api = window.PoznoteMarkdownCodeMirror;
   var host = null;
   var lastValue = '';
+  var noteContext = { id: '', title: '' };
 
   function notify() {
     if (!host || !api) return;
@@ -39,6 +40,26 @@
     attachScrollListener();
     setTimeout(function () { api.focus(host); attachScrollListener(); }, 80);
   };
+
+  // The note a block reference is copied from: its id makes the reference
+  // survive a rename, its title is the label the reader sees.
+  window.setNoteContext = function (noteId, title) {
+    noteContext.id = noteId == null ? '' : String(noteId);
+    noteContext.title = title == null ? '' : String(title);
+    if (host && noteContext.id) host.setAttribute('data-note-id', noteContext.id);
+  };
+
+  function showEditorToast(text) {
+    var toast = document.createElement('div');
+    toast.className = 'poznnote-editor-toast';
+    toast.textContent = text;
+    document.body.appendChild(toast);
+    setTimeout(function () {
+      toast.classList.add('is-leaving');
+      setTimeout(function () { toast.remove(); }, 220);
+    }, 2400);
+  }
+  window.poznoteShowToast = showEditorToast;
 
   function scrollContainer() {
     return host ? host.querySelector('.cm-scroller') : null;
@@ -166,6 +187,159 @@
     if (changed) replaceBlock(range, next.join('\n'), firstDelta);
   }
 
+  // The list marker CodeMirror's own grammar reads on a line, so "M. Dupont"
+  // is text and not a lettered item. Same in the web editor (Poznote 7.4).
+  function listItemsFor(range, lines) {
+    var items = {};
+    if (!api.getListItemAt) return items;
+    var position = range.first.from;
+    for (var index = 0; index < lines.length; index++) {
+      items[index] = api.getListItemAt(host, position);
+      position += lines[index].length + 1;
+    }
+    return items;
+  }
+
+  function stripLineMarkers(line, item) {
+    var body = item ? line.slice(item.prefixLength) : line.trimStart();
+    return body
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^[-*+]\s+\[[ xX]\]\s*/, '')
+      .replace(/^\[[ xX]\]\s+/, '')
+      .replace(/^[-*+]\s+/, '')
+      .replace(/^\d{1,9}(?:\.\d+)*[.)]\s+/, '');
+  }
+
+  function isTaskLine(line) {
+    return /^[ \t]*[-*+]\s+\[[ xX]\]\s+/.test(line);
+  }
+
+  function alphaMarker(index) {
+    return String.fromCharCode(96 + Math.min(index, 26)) + '. ';
+  }
+
+  function romanMarker(index) {
+    var n = index;
+    var values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+    var letters = ['m', 'cm', 'd', 'cd', 'c', 'xc', 'l', 'xl', 'x', 'ix', 'v', 'iv', 'i'];
+    var value = '';
+    for (var i = 0; i < values.length; i++) {
+      while (n >= values[i]) {
+        value += letters[i];
+        n -= values[i];
+      }
+    }
+    return value + '. ';
+  }
+
+  function toggleList(kind) {
+    var range = selectionBlock();
+    var block = range.value.slice(range.first.from, range.last.to);
+    var lines = block.split('\n');
+    var items = listItemsFor(range, lines);
+    var hasText = false;
+    var all = true;
+    lines.forEach(function (line, index) {
+      if (!line.trim()) return;
+      hasText = true;
+      var item = items[index];
+      var matches = false;
+      if (item) {
+        if (kind === 'ul') matches = item.type === 'bullet' && !isTaskLine(line);
+        else if (kind === 'ol') matches = item.type === 'number';
+        else matches = item.type === 'bullet' && isTaskLine(line);
+      }
+      if (!matches) all = false;
+    });
+
+    var changed = false;
+    var firstDelta = 0;
+    var number = 0;
+    var next = lines.map(function (line, index) {
+      if (!line.trim() && lines.length > 1) return line;
+      var indent = (line.match(/^[ \t]*/) || [''])[0];
+      var replacement;
+      if (lines.length === 1 && !line.trim()) {
+        // The caret on an empty line starts the list there.
+        replacement = (kind === 'ul' ? '- ' : kind === 'ol' ? '1. ' : '- [ ] ');
+      } else if (hasText && all) {
+        replacement = indent + stripLineMarkers(line, items[index]);
+      } else {
+        number++;
+        var marker = kind === 'ul' ? '- ' : kind === 'ol' ? number + '. ' : '- [ ] ';
+        replacement = indent + marker + stripLineMarkers(line, items[index]);
+      }
+      if (replacement !== line) {
+        changed = true;
+        if (index === 0) firstDelta = replacement.length - line.length;
+      }
+      return replacement;
+    });
+    if (changed) replaceBlock(range, next.join('\n'), firstDelta);
+  }
+
+  function toggleNumberedKind(kind) {
+    var range = selectionBlock();
+    var block = range.value.slice(range.first.from, range.last.to);
+    var lines = block.split('\n');
+    var items = listItemsFor(range, lines);
+    var wanted = kind === 'lettered' ? /alpha$/ : /roman$/;
+    var hasText = false;
+    var all = true;
+    lines.forEach(function (line, index) {
+      if (!line.trim()) return;
+      hasText = true;
+      if (!items[index] || !wanted.test(items[index].type)) all = false;
+    });
+
+    if (lines.length === 1 && !lines[0].trim()) {
+      replaceBlock(range, kind === 'lettered' ? 'a. ' : 'i. ', kind === 'lettered' ? 3 : 3);
+      return;
+    }
+
+    var changed = false;
+    var firstDelta = 0;
+    var next;
+    if (hasText && all) {
+      next = lines.map(function (line, index) {
+        if (!line.trim() && lines.length > 1) return line;
+        var indent = (line.match(/^[ \t]*/) || [''])[0];
+        return indent + stripLineMarkers(line, items[index]);
+      });
+    } else {
+      var delim = '.';
+      for (var d = 0; d < lines.length; d++) {
+        var item = items[d];
+        var markerMatch = item ? /([.)])$/.exec(item.marker) : /^\s*\d{1,9}([.)])\s/.exec(lines[d]);
+        if (markerMatch) { delim = markerMatch[1]; break; }
+      }
+      var counters = [];
+      next = lines.map(function (line, index) {
+        if (!line.trim() && lines.length > 1) return line;
+        var indent = (line.match(/^[ \t]*/) || [''])[0];
+        counters = counters.filter(function (counter) { return counter.indent.length <= indent.length; });
+        var counter = null;
+        for (var c = 0; c < counters.length; c++) {
+          if (counters[c].indent === indent) { counter = counters[c]; break; }
+        }
+        if (!counter) {
+          counter = { indent: indent, value: 0 };
+          counters.push(counter);
+        }
+        counter.value++;
+        var marker = (kind === 'lettered' ? alphaMarker(counter.value) : romanMarker(counter.value)).replace(/\. $/, delim + ' ');
+        return indent + marker + stripLineMarkers(line, items[index]);
+      });
+    }
+    next.forEach(function (line, index) {
+      if (line !== lines[index]) {
+        changed = true;
+        if (index === 0) firstDelta = line.length - lines[index].length;
+      }
+    });
+    if (changed) replaceBlock(range, next.join('\n'), firstDelta);
+  }
+
   function togglePrefix(prefix) {
     // Same prefix twice removes it from the selected lines.
     var range = selectionBlock();
@@ -201,6 +375,80 @@
     if (changed) replaceBlock(range, next.join('\n'), firstDelta);
   }
 
+  function escapeAttribute(value) {
+    return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).catch(function () {});
+      return;
+    }
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '-1000px';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (e) { /* the id is in the note anyway */ }
+    area.remove();
+  }
+
+  // Poznote 7.3: give the block under the caret " ^id" (or a "^id" line under
+  // a table, a code block or a quote), then hand the embed line to Android
+  // for the clipboard. The web version's js/note-embed.js does the same work
+  // for its slash menu; its pure helpers are used here.
+  window.copyBlockReference = function () {
+    if (!host || !api || typeof window.poznoteBlockReferenceTarget !== 'function') return;
+    var selection = api.getSelectionOffsets(host) || { start: 0, end: 0 };
+    var source = api.getValue(host) || '';
+    var offset = Math.min(selection.start, selection.end);
+    var target = window.poznoteBlockReferenceTarget(source, offset);
+    if (target.error) {
+      showEditorToast(target.error === 'heading'
+        ? 'Заголовок встраивается разделом: используйте встраивание заметки'
+        : 'Поставьте курсор в абзац, пункт списка, таблицу, блок кода или цитату');
+      return;
+    }
+
+    var id = target.id;
+    if (!id) {
+      id = window.poznoteNewBlockId(source);
+      var lines = source.split('\n');
+      var lineStart = 0;
+      for (var i = 0; i < target.line; i++) lineStart += lines[i].length + 1;
+      var text = lines[target.line];
+      var lineEnd = lineStart + text.length;
+      var from;
+      var insert;
+      if (target.mode === 'end') {
+        from = lineStart + text.replace(/[ \t]+$/, '').length;
+        insert = ' ^' + id;
+      } else {
+        from = lineEnd;
+        var nextLine = target.line + 1 < lines.length ? lines[target.line + 1] : null;
+        insert = '\n\n^' + id + (nextLine !== null && nextLine.trim() !== '' ? '\n' : '');
+      }
+      var kept = typeof api.replaceRangeKeepSelection === 'function'
+        && api.replaceRangeKeepSelection(host, from, lineEnd, insert);
+      if (!kept) api.replaceRange(host, from, lineEnd, insert);
+    }
+
+    var noteId = noteContext.id || host.getAttribute('data-note-id') || '';
+    if (!/^\d+$/.test(noteId)) return;
+    var label = (noteContext.title || 'Заметка') + ' › ^' + id;
+    var marker = '<div class="note-embed" data-note-embed="' + escapeAttribute(noteId) + '" data-section="^' + escapeAttribute(id) + '">'
+      + '<a class="note-embed-link" href="index.php?note=' + encodeURIComponent(noteId) + '">' + escapeAttribute(label) + '</a></div>';
+    if (window.Android && typeof window.Android.onBlockReference === 'function') {
+      window.Android.onBlockReference(marker);
+    } else {
+      copyText(marker);
+      showEditorToast('Ссылка на блок скопирована');
+    }
+  };
+
   window.applyFormat = function (action) {
     if (!host || !api) return;
     switch (action) {
@@ -210,10 +458,13 @@
       case 'inline-code': api.wrapSelection(host, '`', '`'); break;
       case 'h1': toggleHeading(1); break;
       case 'h2': toggleHeading(2); break;
-      case 'list': togglePrefix('- '); break;
-      case 'ordered-list': togglePrefix('1. '); break;
-      case 'checklist': togglePrefix('- [ ] '); break;
+      case 'list': toggleList('ul'); break;
+      case 'ordered-list': toggleList('ol'); break;
+      case 'lettered-list': toggleNumberedKind('lettered'); break;
+      case 'roman-list': toggleNumberedKind('roman'); break;
+      case 'checklist': toggleList('task'); break;
       case 'quote': togglePrefix('> '); break;
+      case 'block-reference': window.copyBlockReference(); break;
       case 'code-block': api.wrapSelection(host, '```\n', '\n```'); break;
       case 'link': api.replaceRange(host, api.getSelectionOffsets(host).start, api.getSelectionOffsets(host).end, '[' + window.EditorI18n.t('linkText') + '](https://)'); break;
       case 'undo': api.undo(host); break;

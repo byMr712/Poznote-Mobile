@@ -533,6 +533,9 @@ data class Attachment(
     val isImage: Boolean
         get() = (fileType ?: "").startsWith("image/") ||
             displayName.lowercase().matches(Regex(".*\\.(png|jpe?g|gif|webp|bmp|svg)$"))
+    /** A draw.io diagram: the server's own viewer draws it (Poznote 7.2). */
+    val isDrawio: Boolean
+        get() = displayName.lowercase().matches(Regex(".*\\.(drawio|dio)$"))
 }
 
 data class TrashNote(
