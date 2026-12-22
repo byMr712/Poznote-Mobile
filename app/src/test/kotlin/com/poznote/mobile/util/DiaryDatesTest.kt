@@ -57,4 +57,14 @@ class DiaryDatesTest {
         )
         assertEquals(1_800_000_000_000L, instant?.toEpochMilli())
     }
+
+    @Test
+    fun formatsRelativeDiaryLabels() {
+        assertEquals("вчера", DiaryDates.relativeLabel(date.minusDays(1), date, "ru"))
+        assertEquals("сегодня", DiaryDates.relativeLabel(date, date, "ru"))
+        assertEquals("завтра", DiaryDates.relativeLabel(date.plusDays(1), date, "ru"))
+        assertEquals("yesterday", DiaryDates.relativeLabel(date.minusDays(1), date, "en"))
+        assertEquals("tomorrow", DiaryDates.relativeLabel(date.plusDays(1), date, "en"))
+        assertEquals("2027-01-15", DiaryDates.relativeLabel(LocalDate.of(2027, 1, 15), date, "en"))
+    }
 }

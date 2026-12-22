@@ -54,6 +54,23 @@ object DiaryDates {
     fun displayDateShort(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 
+    /** Relative label for a diary link counted from the source entry's date (Poznote 7.5). */
+    fun relativeLabel(target: LocalDate, reference: LocalDate, language: String = "ru"): String {
+        val diff = java.time.temporal.ChronoUnit.DAYS.between(reference, target).toInt()
+        val ru = language.lowercase().startsWith("ru")
+        return when {
+            diff == -1 -> if (ru) "вчера" else "yesterday"
+            diff == 0 -> if (ru) "сегодня" else "today"
+            diff == 1 -> if (ru) "завтра" else "tomorrow"
+            diff in 2..6 -> target.format(DateTimeFormatter.ofPattern("EEEE", languageLocale(language)))
+            diff in 7..13 -> {
+                val dayName = target.format(DateTimeFormatter.ofPattern("EEEE", languageLocale(language)))
+                if (ru) "следующий $dayName" else "next $dayName"
+            }
+            else -> target.format(ymd)
+        }
+    }
+
     fun serverDate(value: String?): LocalDate? =
         parseServerInstant(value)?.atZone(ZoneId.systemDefault())?.toLocalDate()
 

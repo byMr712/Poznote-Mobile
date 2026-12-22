@@ -3,6 +3,10 @@ package com.poznote.mobile.ui.main
 import com.poznote.mobile.i18n.I18n
 
 import android.app.DatePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AssistChip
@@ -193,6 +198,20 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
                 Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("Сегодня")
+            }
+            TextButton(onClick = {
+                val base = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())
+                val target = base.plusDays(1)
+                val targetTitle = DiaryDates.titleFor(target, state.diarySettings)
+                val label = DiaryDates.relativeLabel(target, base, state.diarySettings.language)
+                val link = "[[$targetTitle|$label]]"
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("diary-link", link))
+                Toast.makeText(context, link, Toast.LENGTH_SHORT).show()
+            }) {
+                Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Ссылка")
             }
             TextButton(onClick = {
                 val parsed = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())

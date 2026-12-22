@@ -401,7 +401,7 @@ fun AppContentRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = (12 + depth * 16).dp, end = 12.dp, top = 1.dp, bottom = 1.dp)
+            .padding(start = (12 + depth * 14).dp, end = 12.dp, top = 1.dp, bottom = 1.dp)
             .clip(RoundedCornerShape(7.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp, horizontal = 5.dp),

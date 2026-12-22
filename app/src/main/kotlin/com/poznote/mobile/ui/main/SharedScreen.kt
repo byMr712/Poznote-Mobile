@@ -779,7 +779,7 @@ private fun LinkFolderRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = (12 + depth * 16).dp, end = 12.dp)
+            .padding(start = (12 + depth * 14).dp, end = 12.dp)
             .clip(RoundedCornerShape(7.dp))
             .combinedClickable(onClick = onToggle, onLongClick = { onMenu?.invoke() })
             .padding(vertical = 7.dp, horizontal = 4.dp),

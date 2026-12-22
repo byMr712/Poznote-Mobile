@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import com.poznote.mobile.ui.components.AppPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,6 +89,7 @@ fun GraphScreen(
     val palette = LocalPoznotePalette.current
     val graph = state.graph
     var selectedId by remember { mutableIntStateOf(0) }
+    var showInfo by remember { mutableStateOf(false) }
 
     BackHandler {
         if (selectedId != 0) selectedId = 0 else onClose()
@@ -151,11 +155,35 @@ fun GraphScreen(
             icon = Icons.Outlined.Hub,
             onBack = onClose,
             actions = {
+                IconButton(onClick = { showInfo = true }) {
+                    Icon(Icons.Outlined.Info, contentDescription = I18n.translate("Информация"), tint = palette.textMuted)
+                }
                 IconButton(onClick = { vm.loadGraph() }) {
                     Icon(Icons.Outlined.Refresh, contentDescription = I18n.translate("Обновить"), tint = palette.textMuted)
                 }
             },
         )
+
+        if (showInfo) {
+            AlertDialog(
+                onDismissRequest = { showInfo = false },
+                containerColor = palette.surface,
+                title = { Text("О графе заметок", color = palette.text) },
+                text = {
+                    Text(
+                        "• Точки — заметки пространства.\n" +
+                            "• Линии — ссылки между заметками.\n" +
+                            "• Цвет точки соответствует цвету заметки.\n" +
+                            "• Нажмите на узел, чтобы открыть карточку и перейти к заметке.",
+                        color = palette.textMuted,
+                        fontSize = 13.sp,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showInfo = false }) { Text("Понятно") }
+                },
+            )
+        }
 
         Box(
             Modifier

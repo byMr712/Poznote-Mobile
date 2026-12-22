@@ -1218,7 +1218,7 @@ private fun FolderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (12 + depth * 16).dp, end = 12.dp)
+            .padding(start = (12 + depth * 14).dp, end = 12.dp)
             .clip(RoundedCornerShape(7.dp))
             .combinedClickable(onClick = onToggle, onLongClick = { menuOpen = true })
             .padding(vertical = 7.dp, horizontal = 4.dp),
@@ -1315,7 +1315,7 @@ fun NoteRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (12 + depth * 16).dp, end = 12.dp, top = 1.dp, bottom = 1.dp)
+            .padding(start = (12 + depth * 14).dp, end = 12.dp, top = 1.dp, bottom = 1.dp)
             .clip(RoundedCornerShape(7.dp))
             .combinedClickable(
                 onClick = onClick,
