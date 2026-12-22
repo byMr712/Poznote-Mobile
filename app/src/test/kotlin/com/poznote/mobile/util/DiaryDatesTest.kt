@@ -67,4 +67,13 @@ class DiaryDatesTest {
         assertEquals("tomorrow", DiaryDates.relativeLabel(date.plusDays(1), date, "en"))
         assertEquals("2027-01-15", DiaryDates.relativeLabel(LocalDate.of(2027, 1, 15), date, "en"))
     }
+
+    @Test
+    fun formatsMonthFolderLabels() {
+        assertEquals("12 (Декабрь)", DiaryDates.displayMonthFolder("12", "ru"))
+        assertEquals("12 (December)", DiaryDates.displayMonthFolder("12", "en"))
+        assertEquals("01 (Janvier)", DiaryDates.displayMonthFolder("01", "fr"))
+        assertEquals("My Folder", DiaryDates.displayMonthFolder("My Folder", "en"))
+        assertEquals("13", DiaryDates.displayMonthFolder("13", "en"))
+    }
 }

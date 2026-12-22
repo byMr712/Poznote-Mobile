@@ -287,8 +287,10 @@ private fun MainShell(state: com.poznote.mobile.AppUiState, vm: AppViewModel) {
                 destination = it
             },
             onTheme = {
-                val values = AppTheme.entries
-                vm.setTheme(values[(state.theme.ordinal + 1) % values.size])
+                val concrete = AppTheme.entries.filter { it != AppTheme.SERVER && it != AppTheme.SYSTEM }
+                val idx = concrete.indexOf(state.theme)
+                val next = if (idx >= 0) concrete[(idx + 1) % concrete.size] else concrete.first()
+                vm.setTheme(next)
             },
             onAccounts = { showAccounts = true },
             onCreateNote = {

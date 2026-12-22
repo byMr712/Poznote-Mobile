@@ -1177,6 +1177,31 @@ private fun DataSheetContent(
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = palette.borderLight)
         InfoRow("Черновики в очереди", state.drafts.size.toString())
         TextButton(onClick = vm::openDrafts) { Text("Открыть очередь черновиков") }
+        if (!state.localMode) {
+            var showOfflineInfo by remember { mutableStateOf(false) }
+            InfoRow("Заметки офлайн", state.offlineNoteIds.size.toString())
+            TextButton(onClick = { showOfflineInfo = true }) { Text("Информация об офлайне") }
+            if (showOfflineInfo) {
+                AlertDialog(
+                    onDismissRequest = { showOfflineInfo = false },
+                    containerColor = palette.surface,
+                    title = { Text("Офлайн-режим", color = palette.text) },
+                    text = {
+                        Text(
+                            "• Заметки, отмеченные «Хранить офлайн», а также недавно открытые заметки и вложения сохраняются на устройстве.\n" +
+                                "• Чтобы убрать заметку из офлайна, откройте её меню (⋮) и нажмите «Больше не хранить офлайн».\n" +
+                                "• Несохранённые правки остаются в очереди черновиков до появления сети.",
+                            color = palette.textMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showOfflineInfo = false }) { Text("Понятно") }
+                    },
+                )
+            }
+        }
             }
         }
     }

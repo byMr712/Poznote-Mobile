@@ -4,8 +4,14 @@ import com.poznote.mobile.ui.components.AppDropdownMenu
 import com.poznote.mobile.i18n.I18n
 
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +75,7 @@ fun SpeedDialScreen(state: AppUiState, vm: AppViewModel) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("poznote_prefs", Context.MODE_PRIVATE) }
     var listView by remember { mutableStateOf(prefs.getBoolean("speed_dial_list_view", false)) }
+    var contextNote by remember { mutableStateOf<NoteSummary?>(null) }
 
     Column(
         Modifier
@@ -121,98 +128,167 @@ fun SpeedDialScreen(state: AppUiState, vm: AppViewModel) {
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
         )
 
-        when {
-            state.speedDialLoading && state.speedDial.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
-                }
-            }
-
-            state.speedDialError != null -> {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(state.speedDialError, color = palette.danger, fontSize = 13.sp)
-                    TextButton(onClick = { vm.loadSpeedDial() }) { Text("Повторить") }
-                }
-            }
-
-            state.speedDial.isEmpty() -> {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        Icons.Outlined.Bolt,
-                        contentDescription = null,
-                        tint = palette.textSubtle,
-                        modifier = Modifier.size(46.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Пока пусто", color = palette.text, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Открой нужную заметку, открой меню и выбери «Добавить в быстрый доступ». Она появится здесь плиткой.",
-                        color = palette.textMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 5.dp),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Также можно вручную добавить заметке тег speed-dial.",
-                        color = palette.textSubtle,
-                        fontSize = 11.sp,
-                    )
-                }
-            }
-
-            listView -> {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(state.speedDial, key = { it.id }) { note ->
-                        SpeedDialListRow(note = note, onOpen = { vm.openNote(note.id) }, onRemove = { vm.removeFromSpeedDial(note) })
+        AnimatedContent(
+            targetState = when {
+                state.speedDialLoading && state.speedDial.isEmpty() -> "loading"
+                state.speedDialError != null -> "error"
+                state.speedDial.isEmpty() -> "empty"
+                listView -> "list"
+                else -> "grid"
+            },
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "speed_dial_content",
+        ) { mode ->
+            when (mode) {
+                "loading" -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp)
                     }
                 }
-            }
 
-            else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(148.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(state.speedDial, key = { it.id }) { note ->
-                        SpeedDialTile(note = note, onOpen = { vm.openNote(note.id) }, onRemove = { vm.removeFromSpeedDial(note) })
+                "error" -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(state.speedDialError.orEmpty(), color = palette.danger, fontSize = 13.sp)
+                        TextButton(onClick = { vm.loadSpeedDial() }) { Text("Повторить") }
+                    }
+                }
+
+                "empty" -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Bolt,
+                            contentDescription = null,
+                            tint = palette.textSubtle,
+                            modifier = Modifier.size(46.dp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text("Пока пусто", color = palette.text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Открой нужную заметку, открой меню и выбери «Добавить в быстрый доступ». Она появится здесь плиткой.",
+                            color = palette.textMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 5.dp),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Также можно вручную добавить заметке тег speed-dial.",
+                            color = palette.textSubtle,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+
+                "list" -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(state.speedDial, key = { it.id }) { note ->
+                            SpeedDialListRow(note = note, onOpen = { vm.openNote(note.id) }, onMenu = { contextNote = note })
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(148.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(state.speedDial, key = { it.id }) { note ->
+                            SpeedDialTile(note = note, onOpen = { vm.openNote(note.id) }, onMenu = { contextNote = note })
+                        }
                     }
                 }
             }
         }
     }
+
+    contextNote?.let { note ->
+        NoteContextSheet(
+            note = note,
+            isOffline = note.id in state.offlineNoteIds,
+            localMode = state.localMode,
+            sharedWorkspace = state.sharedWorkspace != null,
+            onDismiss = { contextNote = null },
+            onOpen = {
+                contextNote = null
+                vm.openNote(note.id)
+            },
+            onRename = { contextNote = null; vm.openNote(note.id) },
+            onShare = {
+                contextNote = null
+                vm.copyNoteText(note) { text ->
+                    if (!text.isNullOrBlank()) {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, note.heading)
+                            putExtra(android.content.Intent.EXTRA_TEXT, note.heading + "\n\n" + text)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent, "Поделиться заметкой"))
+                    }
+                }
+            },
+            onFavorite = {
+                vm.setNoteFavorite(note, !note.isFavorite)
+                contextNote = null
+            },
+            onAddTags = { contextNote = null; vm.openNote(note.id) },
+            onClearTags = { contextNote = null; vm.openNote(note.id) },
+            onSpeedDial = {
+                vm.removeFromSpeedDial(note)
+                contextNote = null
+            },
+            onOffline = {
+                vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
+                contextNote = null
+            },
+            onDuplicate = {
+                vm.duplicateNote(note.id)
+                contextNote = null
+            },
+            onShortcut = { contextNote = null },
+            onMove = { contextNote = null },
+            onTransfer = { contextNote = null },
+            onArchive = {
+                vm.archiveNote(note.id)
+                contextNote = null
+            },
+            onDelete = {
+                vm.deleteNote(note.id)
+                contextNote = null
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpeedDialTile(
     note: NoteSummary,
     onOpen: () -> Unit,
-    onRemove: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    var menu by remember { mutableStateOf(false) }
     val iconColor = parseColor(note.iconColor, palette.isDark) ?: palette.icon
 
     PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen),
+            .combinedClickable(onClick = onOpen, onLongClick = onMenu),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,35 +307,13 @@ private fun SpeedDialTile(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            Icons.Outlined.MoreVert,
-                            contentDescription = I18n.translate("Действия"),
-                            tint = palette.textSubtle,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Открыть") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                            onClick = {
-                                menu = false
-                                onOpen()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Убрать из быстрого доступа", color = palette.danger) },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = palette.danger)
-                            },
-                            onClick = {
-                                menu = false
-                                onRemove()
-                            },
-                        )
-                    }
+                IconButton(onClick = onMenu, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Outlined.MoreVert,
+                        contentDescription = I18n.translate("Действия"),
+                        tint = palette.textSubtle,
+                        modifier = Modifier.size(17.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -286,20 +340,20 @@ private fun SpeedDialTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpeedDialListRow(
     note: NoteSummary,
     onOpen: () -> Unit,
-    onRemove: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     val palette = LocalPoznotePalette.current
-    var menu by remember { mutableStateOf(false) }
     val iconColor = parseColor(note.iconColor, palette.isDark) ?: palette.icon
 
     PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen),
+            .combinedClickable(onClick = onOpen, onLongClick = onMenu),
     ) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -340,35 +394,13 @@ private fun SpeedDialListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Outlined.MoreVert,
-                        contentDescription = I18n.translate("Действия"),
-                        tint = palette.textSubtle,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Открыть") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                        onClick = {
-                            menu = false
-                            onOpen()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Убрать из быстрого доступа", color = palette.danger) },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = palette.danger)
-                        },
-                        onClick = {
-                            menu = false
-                            onRemove()
-                        },
-                    )
-                }
+            IconButton(onClick = onMenu, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = I18n.translate("Действия"),
+                    tint = palette.textSubtle,
+                    modifier = Modifier.size(17.dp),
+                )
             }
         }
     }

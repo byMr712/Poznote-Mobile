@@ -55,6 +55,8 @@ fun NoteContextSheet(
     localMode: Boolean = false,
     readOnly: Boolean = false,
     sharedWorkspace: Boolean = false,
+    diaryMode: Boolean = false,
+    onCopyLink: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
@@ -87,6 +89,22 @@ fun NoteContextSheet(
             contentPadding = PaddingValues(bottom = 10.dp),
         ) {
             item { NoteContextRow(Icons.AutoMirrored.Outlined.OpenInNew, "Открыть", onClick = onOpen) }
+            if (diaryMode) {
+                onCopyLink?.let { copy ->
+                    item { NoteContextRow(Icons.Outlined.Link, "Скопировать ссылки вставки", onClick = copy) }
+                }
+                if (!readOnly) {
+                    item { HorizontalDivider(color = palette.borderLight) }
+                    item {
+                        NoteContextRow(
+                            Icons.Outlined.DeleteOutline,
+                            "Удалить запись",
+                            danger = true,
+                            onClick = onDelete,
+                        )
+                    }
+                }
+            } else {
             if (!readOnly) {
                 item { NoteContextRow(Icons.Outlined.Edit, "Переименовать заметку", onClick = onRename) }
                 item {
@@ -134,6 +152,7 @@ fun NoteContextSheet(
                         onClick = onDelete,
                     )
                 }
+            }
             }
             item {
                 HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(top = 6.dp))

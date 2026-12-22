@@ -153,6 +153,18 @@ object DiaryDates {
     fun entryFolderPath(rootName: String, date: LocalDate): String =
         "$rootName/${date.year}/${"%02d".format(date.monthValue)}"
 
+    /** Visual label for two-digit diary month folders (e.g. "12" -> "12 (Декабрь)"). */
+    fun displayMonthFolder(name: String, language: String): String {
+        val trimmed = name.trim()
+        val month = if (trimmed.length == 2 && trimmed.all { it.isDigit() }) trimmed.toIntOrNull() else null
+        if (month == null || month !in 1..12) return name
+        val locale = Locale.forLanguageTag(language)
+        val label = java.time.Month.of(month)
+            .getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+        return "$trimmed ($label)"
+    }
+
     fun languageLocale(language: String): Locale = when (language.lowercase().substringBefore('-')) {
         "ru" -> Locale("ru")
         "uk" -> Locale("uk")

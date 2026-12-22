@@ -7,8 +7,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,11 +26,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -39,11 +47,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
+import com.poznote.mobile.ui.components.AppDropdownMenu
 import com.poznote.mobile.ui.components.AppTextButton as TextButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +82,8 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
     val diaries = state.folders.filter { it.isDiary }
     var selectedDiaryId by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var linkMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var contextNote by remember { mutableStateOf<NoteSummary?>(null) }
 
     LaunchedEffect(diaries) {
         if (selectedDiaryId == null || diaries.none { it.id == selectedDiaryId }) {
@@ -189,8 +203,9 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             TextButton(onClick = {
                 vm.openOrCreateDiaryEntry(selectedDiary.id, LocalDate.now())
@@ -199,19 +214,54 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
                 Spacer(Modifier.width(5.dp))
                 Text("Сегодня")
             }
-            TextButton(onClick = {
-                val base = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())
-                val target = base.plusDays(1)
-                val targetTitle = DiaryDates.titleFor(target, state.diarySettings)
-                val label = DiaryDates.relativeLabel(target, base, state.diarySettings.language)
-                val link = "[[$targetTitle|$label]]"
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("diary-link", link))
-                Toast.makeText(context, link, Toast.LENGTH_SHORT).show()
-            }) {
-                Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Ссылка")
+            Box {
+                val copyRelativeLink: (LocalDate) -> Unit = { target ->
+                    val base = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())
+                    val targetTitle = DiaryDates.titleFor(target, state.diarySettings)
+                    val label = DiaryDates.relativeLabel(target, base, state.diarySettings.language)
+                    val link = "[[$targetTitle|$label]]"
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("diary-link", link))
+                    Toast.makeText(context, link, Toast.LENGTH_SHORT).show()
+                }
+                TextButton(onClick = { linkMenuOpen = true }) {
+                    Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Ссылка")
+                }
+                AppDropdownMenu(expanded = linkMenuOpen, onDismissRequest = { linkMenuOpen = false }) {
+                    val base = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())
+                    listOf(
+                        "Вчера" to base.minusDays(1),
+                        "Сегодня" to base,
+                        "Завтра" to base.plusDays(1),
+                        "Через неделю" to base.plusDays(7),
+                    ).forEach { (title, target) ->
+                        DropdownMenuItem(
+                            text = { Text(title, color = palette.text) },
+                            onClick = {
+                                linkMenuOpen = false
+                                copyRelativeLink(target)
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Выбрать дату…", color = palette.accent) },
+                        leadingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = palette.accent) },
+                        onClick = {
+                            linkMenuOpen = false
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    copyRelativeLink(LocalDate.of(year, month + 1, day))
+                                },
+                                base.year,
+                                base.monthValue - 1,
+                                base.dayOfMonth,
+                            ).show()
+                        },
+                    )
+                }
             }
             TextButton(onClick = {
                 val parsed = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())
@@ -229,7 +279,7 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
             }) {
                 Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
-                Text("Выбрать дату")
+                Text("Дата")
             }
         }
 
@@ -260,22 +310,108 @@ fun DiaryScreen(state: AppUiState, vm: AppViewModel) {
                     DiaryEntryCard(
                         note = note,
                         onClick = { vm.openNote(note.id) },
+                        onMenu = { contextNote = note },
                     )
                 }
             }
         }
         }
     }
+
+    contextNote?.let { note ->
+        NoteContextSheet(
+            note = note,
+            isOffline = note.id in state.offlineNoteIds,
+            localMode = state.localMode,
+            sharedWorkspace = state.sharedWorkspace != null,
+            diaryMode = true,
+            onCopyLink = {
+                val target = DiaryDates.parseTitle(note.heading) ?: DiaryDates.serverDate(note.created) ?: LocalDate.now()
+                val base = runCatching { LocalDate.parse(selectedDate) }.getOrDefault(LocalDate.now())
+                val targetTitle = DiaryDates.titleFor(target, state.diarySettings)
+                val label = DiaryDates.relativeLabel(target, base, state.diarySettings.language)
+                val link = "[[$targetTitle|$label]]"
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("diary-link", link))
+                Toast.makeText(context, link, Toast.LENGTH_SHORT).show()
+                contextNote = null
+            },
+            onDismiss = { contextNote = null },
+            onOpen = {
+                contextNote = null
+                vm.openNote(note.id)
+            },
+            onRename = {
+                contextNote = null
+                vm.openNote(note.id)
+            },
+            onShare = {
+                contextNote = null
+                vm.copyNoteText(note) { text ->
+                    if (!text.isNullOrBlank()) {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, note.heading)
+                            putExtra(android.content.Intent.EXTRA_TEXT, note.heading + "\n\n" + text)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent, "Поделиться заметкой"))
+                    }
+                }
+            },
+            onFavorite = {
+                vm.setNoteFavorite(note, !note.isFavorite)
+                contextNote = null
+            },
+            onAddTags = {
+                contextNote = null
+                vm.openNote(note.id)
+            },
+            onClearTags = {
+                contextNote = null
+                vm.openNote(note.id)
+            },
+            onSpeedDial = {
+                vm.toggleSpeedDial(note)
+                contextNote = null
+            },
+            onOffline = {
+                vm.setNoteOffline(note.id, note.id !in state.offlineNoteIds)
+                contextNote = null
+            },
+            onDuplicate = {
+                vm.duplicateNote(note.id)
+                contextNote = null
+            },
+            onShortcut = {
+                contextNote = null
+            },
+            onMove = {
+                contextNote = null
+            },
+            onTransfer = {
+                contextNote = null
+            },
+            onArchive = {
+                vm.archiveNote(note.id)
+                contextNote = null
+            },
+            onDelete = {
+                vm.deleteNote(note.id)
+                contextNote = null
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DiaryEntryCard(note: NoteSummary, onClick: () -> Unit) {
+private fun DiaryEntryCard(note: NoteSummary, onClick: () -> Unit, onMenu: () -> Unit) {
     val palette = LocalPoznotePalette.current
     val date = DiaryDates.parseTitle(note.heading) ?: DiaryDates.serverDate(note.created)
     PoznoteSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onMenu),
     ) {
         Row(
             Modifier.padding(12.dp),
@@ -340,6 +476,14 @@ private fun DiaryEntryCard(note: NoteSummary, onClick: () -> Unit) {
                     contentDescription = null,
                     tint = palette.danger,
                     modifier = Modifier.size(16.dp),
+                )
+            }
+            IconButton(onClick = onMenu, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = I18n.translate("Действия"),
+                    tint = palette.textSubtle,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

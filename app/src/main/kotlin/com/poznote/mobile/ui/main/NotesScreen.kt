@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -64,17 +65,23 @@ import androidx.compose.material.icons.outlined.ViewKanban
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import com.poznote.mobile.i18n.Text
 import com.poznote.mobile.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -196,6 +203,8 @@ fun NotesScreen(
     var showFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
+    val prefs = remember(context) { context.getSharedPreferences("poznote_prefs", Context.MODE_PRIVATE) }
+    var rowSpacingDp by remember { mutableFloatStateOf(prefs.getFloat("note_row_spacing", 0f)) }
     var folderRequest by remember { mutableStateOf<FolderActionRequest?>(null) }
     val sharedReadOnly = state.sharedWorkspace?.readOnly == true
     var workspaceCreate by remember { mutableStateOf(false) }
@@ -407,6 +416,53 @@ fun NotesScreen(
                                 },
                             )
                         }
+                        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                "Интервал строк: ${rowSpacingDp.toInt()} dp",
+                                color = palette.textMuted,
+                                fontSize = 11.sp,
+                            )
+                            @OptIn(ExperimentalMaterial3Api::class)
+                            Slider(
+                                value = rowSpacingDp,
+                                onValueChange = { rowSpacingDp = it },
+                                onValueChangeFinished = {
+                                    prefs.edit().putFloat("note_row_spacing", rowSpacingDp).apply()
+                                },
+                                valueRange = 0f..10f,
+                                steps = 9,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = palette.accent,
+                                    activeTrackColor = palette.accent,
+                                    inactiveTrackColor = palette.borderLight,
+                                ),
+                                thumb = {
+                                    Box(
+                                        Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.accent),
+                                    )
+                                },
+                                track = { sliderState ->
+                                    SliderDefaults.Track(
+                                        sliderState = sliderState,
+                                        modifier = Modifier.height(4.dp),
+                                        colors = SliderDefaults.colors(
+                                            activeTrackColor = palette.accent,
+                                            inactiveTrackColor = palette.borderLight,
+                                        ),
+                                        thumbTrackGapSize = 0.dp,
+                                        drawStopIndicator = null,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 if (!sharedReadOnly) {
@@ -478,6 +534,7 @@ fun NotesScreen(
                     Text("Загружаю заметки…", color = palette.textMuted, fontSize = 13.sp)
                 }
             } else {
+                CompositionLocalProvider(LocalNoteRowSpacing provides rowSpacingDp.dp) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
@@ -606,6 +663,7 @@ fun NotesScreen(
                             item { EmptyState(onCreate = if (sharedReadOnly) null else ({ vm.createNote("note", null) })) }
                         }
                     }
+                }
                 }
             }
         }
@@ -1197,6 +1255,8 @@ private fun SectionHeader(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+private val LocalNoteRowSpacing = compositionLocalOf { 0.dp }
+
 @Composable
 private fun FolderRow(
     folder: Folder,
@@ -1221,7 +1281,7 @@ private fun FolderRow(
             .padding(start = (12 + depth * 14).dp, end = 12.dp)
             .clip(RoundedCornerShape(7.dp))
             .combinedClickable(onClick = onToggle, onLongClick = { menuOpen = true })
-            .padding(vertical = 7.dp, horizontal = 4.dp),
+            .padding(vertical = 7.dp + LocalNoteRowSpacing.current, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1242,8 +1302,8 @@ private fun FolderRow(
             modifier = Modifier.size(19.dp),
         )
         Spacer(Modifier.width(8.dp))
-        Text(
-            folder.name,
+        androidx.compose.material3.Text(
+            DiaryDates.displayMonthFolder(folder.name, I18n.currentLanguage),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = palette.text,
@@ -1321,7 +1381,7 @@ fun NoteRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(vertical = 8.dp, horizontal = 5.dp),
+            .padding(vertical = 8.dp + LocalNoteRowSpacing.current, horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val noteColor = parseColor(note.colorHex, palette.isDark)
