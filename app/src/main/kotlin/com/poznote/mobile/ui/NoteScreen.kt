@@ -2530,7 +2530,17 @@ private fun FormattingBar(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Блок кода") },
+                        text = {
+                            Column {
+                                Text("Блок кода")
+                                Text(
+                                    "Без автоматической подсветки, но части блока можно выделять маркером, делать жирными, раскрашивать…",
+                                    color = palette.textSubtle,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                        },
                         leadingIcon = {
                             Icon(
                                 Icons.Outlined.Code,

@@ -16,7 +16,8 @@
       excalidrawNotReady: 'The editor is not ready yet',
       excalidrawSaveError: 'Could not pass the diagram: ',
       excalidrawExportError: 'Could not export the diagram: ',
-      excalidrawLocalSaveError: 'Save error: '
+      excalidrawLocalSaveError: 'Save error: ',
+      toggleDetails: 'Details'
     },
     ru: {
       placeholder: 'Начни писать…',
@@ -32,7 +33,8 @@
       excalidrawNotReady: 'Редактор ещё не готов',
       excalidrawSaveError: 'Не удалось передать схему: ',
       excalidrawExportError: 'Не удалось экспортировать схему: ',
-      excalidrawLocalSaveError: 'Ошибка сохранения: '
+      excalidrawLocalSaveError: 'Ошибка сохранения: ',
+      toggleDetails: 'Подробности'
     }
   };
   var current = translations[lang] || translations.en;
@@ -43,4 +45,15 @@
       return current[key] || translations.en[key] || key;
     }
   };
+  var upstreamKeys = {
+    'editor.toggle_details': 'toggleDetails'
+  };
+  // Upstream CodeMirror/parser read window.t; bridge only the keys we ship.
+  if (typeof window.t !== 'function') {
+    window.t = function (key, params, fallback) {
+      var mapped = upstreamKeys[key];
+      if (mapped) return window.EditorI18n.t(mapped);
+      return fallback !== undefined ? fallback : key;
+    };
+  }
 })();

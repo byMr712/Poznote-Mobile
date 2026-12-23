@@ -710,3 +710,105 @@ details.callout:not([open]) .callout-fold-icon {
   text-align: center;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
 }
+
+/* Toggle blocks (<details>) in rendered preview and live-preview (#1893, #1894). */
+.toggle-block {
+  display: block;
+  margin: 4px 0 1em;
+}
+.toggle-block:last-child {
+  margin-bottom: 0;
+}
+.toggle-block > summary {
+  display: block;
+  position: relative;
+  padding: 2px 0 2px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  outline: none;
+}
+.toggle-block[open] > summary {
+  margin-bottom: 4px;
+}
+.toggle-block > summary::-webkit-details-marker {
+  display: none;
+}
+.toggle-block > summary::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 0.54em;
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.2s ease;
+  opacity: 0.55;
+}
+.toggle-block[open] > summary::before {
+  transform: rotate(90deg);
+}
+.toggle-block > summary.toggle-h1 { font-size: 2em; font-weight: 700; }
+.toggle-block > summary.toggle-h2 { font-size: 1.5em; font-weight: 700; }
+.toggle-block > summary.toggle-h3 { font-size: 1.17em; font-weight: 700; }
+.toggle-block > summary.toggle-h4 { font-size: 1em; font-weight: 700; }
+.toggle-block > summary.toggle-h5 { font-size: 0.83em; font-weight: 700; }
+.toggle-block > summary.toggle-h6 { font-size: 0.67em; font-weight: 700; }
+.toggle-block > .toggle-content,
+.toggle-block > p,
+.toggle-block > ul,
+.toggle-block > ol,
+.toggle-block > div:not(.toggle-content),
+.toggle-block > pre,
+.toggle-block > blockquote {
+  margin-left: 6px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.cm-live-preview .cm-line.cm-live-toggle-header {
+  font-weight: 600;
+  padding-top: 6px;
+}
+.cm-live-preview .cm-line.cm-live-toggle-header::before {
+  content: '';
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-right: 8px;
+  vertical-align: middle;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.2s ease;
+  opacity: 0.55;
+}
+.cm-live-preview .cm-line.cm-live-toggle-open::before {
+  transform: rotate(90deg);
+}
+.cm-live-preview .cm-line.cm-live-toggle-h1 { font-size: 2em; }
+.cm-live-preview .cm-line.cm-live-toggle-h2 { font-size: 1.5em; }
+.cm-live-preview .cm-line.cm-live-toggle-h3 { font-size: 1.17em; }
+.cm-live-preview .cm-line.cm-live-toggle-h4 { font-size: 1em; }
+.cm-live-preview .cm-line.cm-live-toggle-h5 { font-size: 0.83em; }
+.cm-live-preview .cm-line.cm-live-toggle-h6 { font-size: 0.67em; }
+/* Single wrapper around an open toggle body so nested code/quote/table keep the guide visible. */
+.cm-live-preview .cm-live-toggle-body-block {
+  margin-left: 6px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+.cm-live-preview .cm-line:is(.cm-live-toggle-edge, .cm-live-toggle-folded) {
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+}
+.cm-live-preview .cm-live-toggle-default-title {
+  color: inherit;
+  cursor: pointer;
+}
