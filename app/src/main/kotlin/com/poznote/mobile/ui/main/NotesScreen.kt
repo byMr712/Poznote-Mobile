@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudOff
@@ -118,6 +119,8 @@ import com.poznote.mobile.ui.components.AppSectionHeader
 import com.poznote.mobile.ui.theme.LocalPoznotePalette
 import com.poznote.mobile.ui.theme.NoteColors
 import com.poznote.mobile.ui.theme.selectedSurface
+import com.poznote.mobile.util.NoteListSort
+import java.time.LocalDate
 import com.poznote.mobile.util.DiaryDates
 import com.poznote.mobile.util.Plurals
 import java.io.File
@@ -170,11 +173,17 @@ private sealed class TransferTarget {
     }
 }
 
+private val noteTreeViewOptions = listOf(
+    "folders" to "По папкам",
+    "notes" to "Все заметки",
+    "dates" to "По датам",
+)
+
 private val noteSortOptions = listOf(
     "updated_desc" to "По изменению",
+    "updated_folders_desc" to "По изменению (заметки и папки)",
     "created_desc" to "По созданию",
     "heading_asc" to "По имени",
-    "type_asc" to "По типу",
     "manual" to "Вручную",
 )
 
@@ -205,6 +214,9 @@ fun NotesScreen(
     var sortMenu by remember { mutableStateOf(false) }
     val prefs = remember(context) { context.getSharedPreferences("poznote_prefs", Context.MODE_PRIVATE) }
     var rowSpacingDp by remember { mutableFloatStateOf(prefs.getFloat("note_row_spacing", 0f)) }
+    var treeView by remember {
+        mutableStateOf(NoteListSort.normalizeTreeView(prefs.getString("note_tree_view", "folders")))
+    }
     var folderRequest by remember { mutableStateOf<FolderActionRequest?>(null) }
     val sharedReadOnly = state.sharedWorkspace?.readOnly == true
     var workspaceCreate by remember { mutableStateOf(false) }
@@ -250,7 +262,27 @@ fun NotesScreen(
     val recentNotes = remember(state.notes) {
         state.notes.sortedByDescending { it.updated ?: "" }.take(5)
     }
-    val tree = remember(state.folders, state.notes) { buildTree(state.folders, state.notes) }
+    val effectiveSort = remember(treeView, state.sortMode) {
+        NoteListSort.effectiveSortForView(treeView, state.sortMode)
+    }
+    val sortedAllNotes = remember(state.notes, effectiveSort) {
+        sortNotesForList(state.notes, effectiveSort)
+    }
+    val groupedByDate = remember(sortedAllNotes, effectiveSort, state.language) {
+        val today = LocalDate.now()
+        val byCreated = effectiveSort == "created_desc"
+        val locale = if (state.language.lowercase().startsWith("en")) java.util.Locale.ENGLISH else java.util.Locale("ru")
+        sortedAllNotes
+            .groupBy { note ->
+                val stamp = if (byCreated) (note.created ?: note.updated) else (note.updated ?: note.created)
+                NoteListSort.dateGroupKey(stamp, today)
+            }
+            .entries
+            .map { (key, list) -> Triple(key, NoteListSort.dateGroupLabel(key, locale), list) }
+    }
+    val tree = remember(state.folders, state.notes, state.sortMode) {
+        buildTree(state.folders, state.notes, state.sortMode)
+    }
     val folderParents = remember(state.folders) { state.folders.associate { it.id to it.parentId } }
     var openSection by remember(state.workspace) { mutableStateOf<NotesSection?>(null) }
     var openFolderId by remember(state.workspace) { mutableStateOf<Int?>(null) }
@@ -394,8 +426,15 @@ fun NotesScreen(
                         Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = I18n.translate("Сортировка"), tint = palette.textMuted)
                     }
                     AppDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }, centerOnAnchor = true) {
-                        noteSortOptions.forEach { (mode, label) ->
-                            val isSelected = mode == state.sortMode
+                        Text(
+                            "Вид списка",
+                            color = palette.textSubtle,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp),
+                        )
+                        noteTreeViewOptions.forEach { (view, label) ->
+                            val isSelected = view == treeView
                             DropdownMenuItem(
                                 modifier = Modifier.selectedSurface(isSelected, palette.selection),
                                 text = {
@@ -411,7 +450,36 @@ fun NotesScreen(
                                     }
                                 },
                                 onClick = {
-                                    sortMenu = false
+                                    treeView = view
+                                    prefs.edit().putString("note_tree_view", view).apply()
+                                },
+                            )
+                        }
+                        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+                        Text(
+                            "Сортировка",
+                            color = palette.textSubtle,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp),
+                        )
+                        noteSortOptions.forEach { (mode, label) ->
+                            val isSelected = mode == effectiveSort || (treeView == "folders" && mode == state.sortMode)
+                            DropdownMenuItem(
+                                modifier = Modifier.selectedSurface(isSelected, palette.selection),
+                                text = {
+                                    Text(
+                                        label,
+                                        color = if (isSelected) palette.accent else palette.text,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (isSelected) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent)
+                                    }
+                                },
+                                onClick = {
                                     vm.setSortMode(mode)
                                 },
                             )
@@ -463,6 +531,19 @@ fun NotesScreen(
                                 },
                             )
                         }
+                        HorizontalDivider(color = palette.borderLight, modifier = Modifier.padding(vertical = 4.dp))
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Закрыть",
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            },
+                            onClick = { sortMenu = false },
+                        )
                     }
                 }
                 if (!sharedReadOnly) {
@@ -548,6 +629,39 @@ fun NotesScreen(
                         }
                         if (state.searchResults.isEmpty()) {
                             item { EmptyHint("Ничего не найдено") }
+                        }
+                    } else if (landing == NotesLanding.TOP && treeView == "notes") {
+                        if (sortedAllNotes.isEmpty() && !state.loading) {
+                            item { EmptyState(onCreate = if (sharedReadOnly) null else ({ vm.createNote("note", null) })) }
+                        } else {
+                            items(sortedAllNotes, key = { "flat-${it.id}" }) { note ->
+                                NoteRow(
+                                    note = note,
+                                    onClick = { vm.openNote(note.id) },
+                                    showFolder = true,
+                                    onMenu = { contextNote = note },
+                                    onLongClick = { onNoteLongPress(note) },
+                                )
+                            }
+                        }
+                    } else if (landing == NotesLanding.TOP && treeView == "dates") {
+                        if (groupedByDate.isEmpty() && !state.loading) {
+                            item { EmptyState(onCreate = if (sharedReadOnly) null else ({ vm.createNote("note", null) })) }
+                        } else {
+                            groupedByDate.forEach { (key, label, groupNotes) ->
+                                item(key = "date-hdr-$key") {
+                                    SectionHeader(label, Icons.Outlined.CalendarToday, groupNotes.size)
+                                }
+                                items(groupNotes, key = { "date-${it.id}" }) { note ->
+                                    NoteRow(
+                                        note = note,
+                                        onClick = { vm.openNote(note.id) },
+                                        showFolder = true,
+                                        onMenu = { contextNote = note },
+                                        onLongClick = { onNoteLongPress(note) },
+                                    )
+                                }
+                            }
                         }
                     } else {
                         if (landing == NotesLanding.TOP && pinnedNotes.isNotEmpty()) {
@@ -1508,20 +1622,53 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit) {
     AppErrorBanner(message, onRetry)
 }
 
-private fun buildTree(folders: List<Folder>, notes: List<NoteSummary>): List<FolderNode> {
+private fun sortNotesForList(notes: List<NoteSummary>, sortMode: String): List<NoteSummary> =
+    when (NoteListSort.normalizeSort(sortMode)) {
+        "created_desc" -> notes.sortedByDescending { it.created ?: "" }
+        "heading_asc" -> notes.sortedBy { it.heading.lowercase() }
+        "manual" -> notes.sortedWith(compareBy<NoteSummary>({ if (it.displayOrder > 0) 1 else 0 }, { it.displayOrder }).thenByDescending { it.updated ?: "" })
+        else -> notes.sortedByDescending { it.updated ?: "" }
+    }
+
+private fun buildTree(
+    folders: List<Folder>,
+    notes: List<NoteSummary>,
+    sortMode: String = "updated_desc",
+): List<FolderNode> {
+    val normalized = NoteListSort.normalizeSort(sortMode)
     val byParent = folders.groupBy { it.parentId }
     val notesByFolder = notes
         .filter { it.folderId != null }
         .groupBy { it.folderId }
+    val latestByFolder = if (normalized == "updated_folders_desc") {
+        val parentById = folders.associate { it.id to it.parentId }
+        val direct = notesByFolder.mapNotNull { (folderId, list) ->
+            val max = list.mapNotNull { it.updated }.maxOrNull()
+            if (folderId != null && max != null) folderId to max else null
+        }.toMap()
+        NoteListSort.folderLatestUpdates(parentById, direct)
+    } else {
+        emptyMap()
+    }
+    fun sortFolders(list: List<Folder>): List<Folder> = when (normalized) {
+        "updated_folders_desc" -> list.sortedWith(
+            compareByDescending<Folder> { latestByFolder[it.id].orEmpty() }
+                .thenBy { it.name.lowercase() },
+        )
+        "manual" -> list.sortedWith(
+            compareBy<Folder>({ it.displayOrder }, { it.name.lowercase() }),
+        )
+        else -> list.sortedBy { it.name.lowercase() }
+    }
     fun build(folder: Folder): FolderNode {
-        val children = byParent[folder.id].orEmpty().sortedBy { it.name.lowercase() }
+        val children = sortFolders(byParent[folder.id].orEmpty())
         return FolderNode(
             folder = folder,
             folders = children.map { build(it) },
-            notes = notesByFolder[folder.id].orEmpty().sortedByDescending { it.updated ?: "" },
+            notes = sortNotesForList(notesByFolder[folder.id].orEmpty(), normalized),
         )
     }
-    return byParent[null].orEmpty().sortedBy { it.name.lowercase() }.map { build(it) }
+    return sortFolders(byParent[null].orEmpty()).map { build(it) }
 }
 
 private fun noteIcon(type: String, icon: String?): ImageVector {

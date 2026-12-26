@@ -559,10 +559,9 @@ class LocalStore(context: Context) : SQLiteOpenHelper(
     }
 
     fun notes(workspace: String, sortMode: String = "updated_desc"): List<NoteSummary> {
-        val order = when (sortMode) {
+        val order = when (com.poznote.mobile.util.NoteListSort.normalizeSort(sortMode)) {
             "created_desc" -> "n.created DESC, n.id DESC"
-            "name" -> "n.heading COLLATE NOCASE ASC, n.id ASC"
-            "type" -> "n.type ASC, n.heading COLLATE NOCASE ASC"
+            "heading_asc" -> "n.heading COLLATE NOCASE ASC, n.id ASC"
             "manual" -> "n.display_order ASC, n.id ASC"
             else -> "n.updated DESC, n.id DESC"
         }

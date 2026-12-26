@@ -443,6 +443,11 @@ private fun createWebView(
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
+                val cleaned = uri.toString().replace('\u000C', ' ').replace(Regex("[\\u0000-\\u0008\\u000B\\u000E-\\u001F\\u007F]"), "").trim()
+                val lower = cleaned.lowercase()
+                if (lower.startsWith("javascript:") || lower.startsWith("vbscript:") || lower.startsWith("data:")) {
+                    return true
+                }
                 if (uri.scheme == "http" || uri.scheme == "https") {
                     if (!uri.toString().startsWith(serverRoot)) {
                         runCatching {

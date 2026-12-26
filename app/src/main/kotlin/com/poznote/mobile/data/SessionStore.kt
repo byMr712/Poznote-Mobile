@@ -188,8 +188,8 @@ class SessionStore(context: Context) {
         set(value) = prefs.edit().putString("server_theme", value.name).apply()
 
     var noteSort: String
-        get() = prefs.getString("note_sort", null) ?: "updated_desc"
-        set(value) = prefs.edit().putString("note_sort", value).apply()
+        get() = com.poznote.mobile.util.NoteListSort.normalizeSort(prefs.getString("note_sort", null))
+        set(value) = prefs.edit().putString("note_sort", com.poznote.mobile.util.NoteListSort.normalizeSort(value)).apply()
 
     var languageMode: String
         get() = prefs.getString("language_mode", null) ?: "auto"

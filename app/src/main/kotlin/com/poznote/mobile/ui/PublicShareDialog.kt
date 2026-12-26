@@ -293,11 +293,11 @@ fun PublicShareDialog(
                         },
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Копировать", fontSize = 11.sp, maxLines = 1)
+                        Text("Копировать", fontSize = 11.sp)
                     }
                     OutlinedButton(
                         onClick = {
@@ -306,11 +306,11 @@ fun PublicShareDialog(
                         enabled = link.isNotBlank(),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Открыть", fontSize = 11.sp, maxLines = 1)
+                        Text("Открыть", fontSize = 11.sp)
                     }
                     Button(
                         onClick = {
@@ -328,11 +328,11 @@ fun PublicShareDialog(
                             containerColor = palette.accent,
                             contentColor = palette.onAccent,
                         ),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                     ) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Поделиться", fontSize = 11.sp, maxLines = 1)
+                        Text("Поделиться", fontSize = 11.sp)
                     }
                 }
 

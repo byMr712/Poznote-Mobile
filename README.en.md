@@ -86,7 +86,7 @@ A self-signed HTTPS certificate may not be accepted.
 
 ## Quick start
 
-1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.1.3-byMr712.apk`.
+1. Install `app\build\outputs\apk\debug\PozNote-Mobile-v1.1.4-byMr712.apk`.
 2. On the start screen choose **Connect server** or **Work locally**.
 3. For a server, enter its address, for example `http://192.168.1.10:8040`.
 4. Enter your username and an app password (or the account password).
@@ -101,7 +101,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat :app:assembleDebug
 ```
 
-The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.1.3-byMr712.apk`.
+The APK is written to `app\build\outputs\apk\debug\PozNote-Mobile-v1.1.4-byMr712.apk`.
 
 The application id is `com.poznote.mobile`. Debug builds use the standard Android debug keystore (`%USERPROFILE%\.android\debug.keystore`).
 

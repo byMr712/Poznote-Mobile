@@ -345,6 +345,74 @@ function _mdEscapeInlineText(text) {
 }
 
 /**
+ * The parser sets images, links and HTML tags aside as placeholders
+ * (\x00PIMG0\x00...) and puts the HTML back at the end, several passes deep
+ * so that an image inside a link's text comes back too. A placeholder that
+ * ended up inside an attribute value of another protected element (a link
+ * title "![x](y)", a <video class="..."> holding an image) would come back
+ * as a tag whose quotes close that attribute: the image address then becomes
+ * attributes of the outer tag, event handlers included (GHSA-x48q-93v5-66f2).
+ *
+ * Inside every tag of the given HTML, each placeholder in a quoted value
+ * becomes the escaped text resolve() returns for it (the Markdown it stood
+ * for, which holds no quote once escaped), and one outside a quoted value is
+ * dropped. Placeholders in the content between tags are left for the restore
+ * step. Same rules as markdownNeutralizeTagPlaceholders() in
+ * markdown_parser.php.
+ */
+var _MD_PLACEHOLDER_AT = /\x00[A-Z]+\d+\x00/y;
+
+function _mdResolveAttributePlaceholders(value, resolve) {
+    for (var pass = 0; pass < 8 && value.indexOf('\x00') !== -1; pass++) {
+        value = value.replace(/\x00[A-Z]+\d+\x00/g, function (placeholder) {
+            return String(resolve(placeholder) || '');
+        });
+    }
+    return value.replace(/\x00/g, '');
+}
+
+function _mdNeutralizeTagPlaceholders(html, resolve) {
+    html = String(html);
+    if (html.indexOf('\x00') === -1) return html;
+    var out = '';
+    var inTag = false;
+    var quote = '';
+    var i = 0;
+    while (i < html.length) {
+        var ch = html.charAt(i);
+        if (ch === '\x00') {
+            _MD_PLACEHOLDER_AT.lastIndex = i;
+            var match = _MD_PLACEHOLDER_AT.exec(html);
+            if (match) {
+                if (!inTag) {
+                    out += match[0];
+                } else if (quote) {
+                    out += _mdResolveAttributePlaceholders(match[0], resolve);
+                }
+                i += match[0].length;
+                continue;
+            }
+            if (inTag) {
+                i++;
+                continue;
+            }
+        }
+        if (!inTag) {
+            if (ch === '<' && /[A-Za-z/!?]/.test(html.charAt(i + 1))) inTag = true;
+        } else if (quote) {
+            if (ch === quote) quote = '';
+        } else if (ch === '"' || ch === "'") {
+            quote = ch;
+        } else if (ch === '>') {
+            inTag = false;
+        }
+        out += ch;
+        i++;
+    }
+    return out;
+}
+
+/**
  * Bold, italic, strikethrough and highlight, on text already escaped.
  */
 function _mdApplyInlineEmphasis(text) {
@@ -469,9 +537,11 @@ function _mdIsSyntaxHighlightLanguage(language) {
     return !!fallbackLanguages[normalizedLanguage];
 }
 
+// A block whose text takes formatting (bold, italic, highlight, colour...):
+// no language, "code" / "normal", or a language nothing colours. A bare ```
+// counts, as in markdown_parser.php and in the editor's views.
 function _mdIsPlainFormattingCodeBlockLanguage(language) {
     const normalizedLanguage = language ? language.trim().toLowerCase() : '';
-    // A bare ``` counts: its text takes formatting too, as in Poznote 7.1.
     return normalizedLanguage === '' || _mdIsPlainCodeBlockLanguage(normalizedLanguage) || !_mdIsSyntaxHighlightLanguage(normalizedLanguage);
 }
 
@@ -653,10 +723,14 @@ var _MD_NOTE_EMBED_WIKI_LINE = /^[ \t]{0,3}!\[\[([^\]\n|#]+)(?:#([^\]\n|]*))?(?:
 var _MD_NOTE_EMBED_FILE_TARGET = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico|pdf|mp3|wav|m4a|ogg|oga|flac|aac|mp4|webm|mov|m4v|zip|excalidraw|canvas)$/i;
 var _MD_SECTION_SLUG_MAX_LENGTH = 80;
 
-// Block references (Poznote 7.3, the Obsidian syntax): " ^id" at the end of a
-// paragraph or list item line names that block, and "^id" alone on a line
-// names the block just above it (a table, a code block, a quote, a list).
-// The marker is not shown: it becomes an empty anchor carrying the id.
+// Block references (discussion 1853, the Obsidian syntax): " ^id" at the end
+// of a paragraph or list item line names that block, and "^id" alone on a
+// line names the block just above it (a table, a code block, a quote, a
+// list). The marker is not shown: it becomes an empty anchor carrying the id,
+// and js/note-embed.js (lib/note-embed.php on a public page) takes the block
+// it marks when an embed names "^id" as its section. An id has letters,
+// digits and dashes, at least one letter ("2 ^10" stays text), 64 at most.
+// Not on a heading (embedded by its section) nor a table row, as in Obsidian.
 var _MD_BLOCK_ID_LINE = /^[ \t]{0,3}\^([A-Za-z0-9-]{1,64})[ \t]*$/gm;
 var _MD_BLOCK_ID_END = /^((?! {0,3}#{1,6}(?:[ \t]|$))(?![ \t]*\|).*?\S)[ \t]+\^([A-Za-z0-9-]{1,64})[ \t]*$/gm;
 
@@ -748,7 +822,10 @@ function _mdSanitizePassthroughTagAttrs(tag, attrs) {
 }
 
 // A <details> written by hand (pasted from GitHub, Obsidian...) is drawn as
-// the toggle block (#1894); only rendered HTML changes, never the note.
+// the toggle the slash menu writes (#1894): it takes the classes that
+// css/components/toggle-block.css and js/toggle-block.js read, and one with
+// no <summary> gets the title a browser would show, "Details". Only the
+// rendered HTML changes, never the note.
 function _mdToggleClassed(tagHtml, wanted, skip) {
     var match = /^<(\w+)(?: class="([^"]*)")?/.exec(tagHtml);
     var classes = match && match[2] ? match[2].split(/\s+/) : [];
@@ -802,6 +879,7 @@ function _mdGetTagAttribute(attrs, name) {
 function _mdIsAllowedIframeSrc(src) {
     src = (src || '').trim();
     if (!src) return false;
+    if (/[\x00-\x1F\x7F]/.test(src) || src.split(/[?#]/, 1)[0].indexOf('\\') !== -1) return false;
 
     var lowerSrc = src.toLowerCase();
     var isLocalAudioPlayer = /^(?:\/|\.\/|\.\.\/)?audio_player\.php(?:[?#]|$)/.test(lowerSrc);
@@ -868,7 +946,7 @@ function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStart
     var codeLineAttr = ' data-line="' + codeBlockStartLine + '"';
 
     if (_mdIsPlainFormattingCodeBlockLanguage(codeBlockLang)) {
-        // A bare ``` has no badge and no line numbers: no data-language.
+        // (a bare ``` has no badge and no line numbers: no data-language)
         if (!codeBlockLang || !codeBlockLang.trim()) {
             return '<pre' + codeLineAttr + '><code>' + _mdRenderPlainCodeBlockContent(codeContent) + '</code></pre>';
         }
@@ -891,9 +969,7 @@ function _mdRenderFencedCodeBlockHtml(codeContent, codeBlockLang, codeBlockStart
  */
 function _mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, renderCell, columnWidths) {
     var widths = columnWidths || [];
-    var columnCount = tableRows.reduce(function (count, row) {
-        return Math.max(count, row.cells.length);
-    }, 0);
+    var columnCount = tableRows.reduce(function (count, row) { return Math.max(count, row.cells.length); }, 0);
     // In a box of its own, which scrolls sideways when the table does not fit
     // the note (css/markdown.css, #1701)
     var tableHtml = '<div class="markdown-table-scroll"><table data-start-line="' + tableStartLine + '"' +
@@ -922,8 +998,8 @@ function _mdRenderTableHtml(tableRows, tableAlignments, tableStartLine, renderCe
 
 /*
  * A column given a width (<!-- col-widths: ... --> above the table,
- * markdown-source.js) has exactly that width: its text wraps inside, long
- * words included. Same style as in Poznote 7.1.
+ * js/markdown-source.js) has exactly that width: its text wraps inside, long
+ * words included. Same style in markdown_parser.php and js/table-columns.js.
  */
 function _mdTableColumnWidthStyle(width) {
     return 'width: ' + width + 'px; min-width: ' + width + 'px; overflow-wrap: anywhere;';
@@ -931,8 +1007,8 @@ function _mdTableColumnWidthStyle(width) {
 
 /*
  * A table takes the note's width; one whose every column has a width takes
- * their sum instead. data-col-widths tells the table menu there are widths
- * to reset.
+ * their sum instead, which the browser would otherwise stretch to the note.
+ * data-col-widths tells the table menu there are widths to reset.
  */
 function _mdTableWidthAttr(widths, columnCount) {
     var sized = 0;
@@ -1037,7 +1113,17 @@ function _mdOrderedListOpenTag(start, type, delim) {
  * - like numbers, only the first marker counts, the next ones follow it.
  */
 var _MD_LIST_ITEM_REGEX = /^(\s*)([\*\-\+]|\d+(?:\.\d+)*\.|[a-zA-Z][.)]|[ivxlcdm]{2,8}[.)]|[IVXLCDM]{2,8}[.)])\s+(.+)$/;
+// The same with nothing after the marker: an item still empty (#1903). It is
+// text right under a line of text ("-" ends no paragraph, as in CommonMark),
+// an item anywhere else.
+var _MD_EMPTY_LIST_ITEM_REGEX = /^(\s*)([\*\-\+]|\d+(?:\.\d+)*\.|[a-zA-Z][.)]|[ivxlcdm]{2,8}[.)]|[IVXLCDM]{2,8}[.)])\s*$/;
+// Stands for the text of an empty item, one line high (css/markdown.css)
+var _MD_EMPTY_LIST_ITEM_HTML = '<span class="md-empty-item"></span>';
 var _MD_LETTERED_LIST_START_REGEX = /^\s*[aAiI][.)]\s+\S/;
+// A line of ordinary text, as opposed to a table, a quote, code, a tag or what
+// an earlier step already took out (\x00...)
+var _MD_LIST_PARAGRAPH_REGEX = /^ *(?!(?:[*_-] *){3,}$)(?:[^\s|>&<#`~$\x00]|\x00(?:CODE\d|PLNK|PSPAN|PTAG|PIMG|MATHINLINE|MDESC|MDCODESPAN|URL))/;
+var _MD_EMPTY_LETTERED_LIST_START_REGEX = /^\s*[aAiI][.)][ \t]+$/;
 var _MD_LIST_TYPE_ATTR = { 'lower-alpha': 'a', 'upper-alpha': 'A', 'lower-roman': 'i', 'upper-roman': 'I' };
 
 function _mdIsRoman(letters) {
@@ -1061,13 +1147,18 @@ function _mdListMarkerType(marker, baseType) {
 }
 
 // A list item line, as the match array of _MD_LIST_ITEM_REGEX with its type,
-// or null. baseType is the type of the list the line would continue (null:
-// the line would start a list)
+// or null (the text is '' for an empty item). baseType is the type of the
+// list the line would continue (null: the line would start a list)
 function _mdMatchListItem(line, baseType) {
-    var m = String(line).match(_MD_LIST_ITEM_REGEX);
+    var m = String(line).match(_MD_EMPTY_LIST_ITEM_REGEX);
+    var empty = !!m;
+    if (empty) m[3] = '';
+    else m = String(line).match(_MD_LIST_ITEM_REGEX);
     if (!m) return null;
     var type = _mdListMarkerType(m[2], baseType || null);
     if (!type) return null;
+    // A letter with nothing after it, not even a space, only continues a list
+    if (empty && type !== baseType && type !== 'bullet' && type !== 'number' && !_MD_EMPTY_LETTERED_LIST_START_REGEX.test(line)) return null;
     m.type = type;
     return m;
 }
@@ -1077,9 +1168,10 @@ function _mdListDelim(marker) {
 }
 
 // A continuation line of a list item (indented under it, no marker of its
-// own) is more text of the item on a line of its own, as in Poznote 7.4;
-// it used to be joined with a space. A task list gets the line break inside
-// its text span, after a nested list the text simply follows it.
+// own) is more text of the item on a line of its own, as a line break inside
+// a paragraph is: the editor shows it there, under the item's text (#1877;
+// it was joined with a space before). After a nested list it simply follows
+// the list; in a task it goes in the task's text. Same in markdown_parser.php.
 function _mdAppendListContinuation(itemHtml, inlineHtml) {
     var open = String(itemHtml).replace(/<\/li>$/, '');
     if (/<\/(?:ul|ol)>$/.test(open)) return open + inlineHtml + '</li>';
@@ -1110,6 +1202,23 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
     let startNumber = null;
     let lastBaseNumber = null; // number of the last top-level item of an ordered list
     let baseDelim = '.'; // "." or ")" after a letter or a roman numeral
+    let nestedFrom = 0; // column from which an item after a blank line is nested in the last one
+    let afterBlank = false; // the text that comes next is a paragraph of the last item
+
+    // A list set in deeper than this one, on lines the item's own lookahead
+    // did not see: it goes in the last item. False when there is none there.
+    const attachNestedList = function (asTasks) {
+        const nested = _mdParseNestedList(currentIndex, asTasks, ctx);
+        if (nested.items.length === 0) return false;
+        const ordered = !asTasks && nested.type !== 'bullet';
+        const tag = ordered ? 'ol' : 'ul';
+        const openTag = ordered ? _mdOrderedListOpenTag(nested.start, nested.type, nested.delim)
+            : (asTasks ? '<ul class="task-list">' : '<ul>');
+        const last = listItems.length - 1;
+        listItems[last] = listItems[last].replace(/<\/li>$/, '') + openTag + nested.items.join('') + '</' + tag + '></li>';
+        currentIndex = nested.endIndex + 1;
+        return true;
+    };
 
     while (currentIndex < ctx.lines.length) {
         let currentLine = ctx.lines[currentIndex];
@@ -1120,6 +1229,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
             // Look ahead to see if there's another list item of the same type
             let lookAheadIndex = currentIndex + 1;
             let foundContinuation = false;
+            let blankLines = 1;
 
             while (lookAheadIndex < ctx.lines.length) {
                 let lookAheadLine = ctx.lines[lookAheadIndex];
@@ -1127,6 +1237,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                 // If we hit another blank line, keep looking
                 if (lookAheadLine.trim() === '') {
                     lookAheadIndex++;
+                    blankLines++;
                     continue;
                 }
 
@@ -1160,6 +1271,14 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                     lookMatch[2] === '1.' && lastBaseNumber !== null && lastBaseNumber >= 2) {
                     foundContinuation = false;
                 }
+                // Two blank lines or more, then "1.", "a." or "i.": a list that
+                // starts again whatever comes before, how the editor writes a
+                // list cut in two after its first item (#1903)
+                if (foundContinuation && !isTaskList && baseMarkerType !== 'bullet' && baseIndent === 0 &&
+                    blankLines >= 2 && /^(?:1\.|[aAiI][.)])$/.test(lookMatch[2]) &&
+                    _mdListMarkerType(lookMatch[2], null) === baseMarkerType) {
+                    foundContinuation = false;
+                }
                 // Same for "a." or "i." after a blank line, below two items or more
                 if (foundContinuation && !isTaskList && _MD_LIST_TYPE_ATTR[baseMarkerType] && baseIndent === 0 &&
                     /^[aAiI][.)]$/.test(lookMatch[2]) && _mdListMarkerType(lookMatch[2], null) === baseMarkerType &&
@@ -1170,6 +1289,19 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                 // continue a lettered one (lettered-list.js of the editor)
                 if (foundContinuation && /alpha$/.test(baseMarkerType || '') && /^[iI][.)]$/.test(lookMatch[2])) {
                     foundContinuation = false;
+                }
+
+                // An item set in under the text of the last one is nested in it,
+                // blank line or not (it was read as code, #1903)
+                if (!foundContinuation && listItems.length > 0) {
+                    const nestedMatch = _mdMatchListItem(lookAheadLine, null);
+                    const lookIndent = lookAheadLine.match(/^ */)[0].length;
+                    foundContinuation = !!nestedMatch && nestedMatch[1].length >= nestedFrom;
+                    // Plain text there is one more paragraph of the item
+                    if (!foundContinuation && !nestedMatch && lookIndent >= nestedFrom && lookIndent < nestedFrom + 4 &&
+                        _MD_LIST_PARAGRAPH_REGEX.test(lookAheadLine)) {
+                        foundContinuation = afterBlank = true;
+                    }
                 }
 
                 // Stop looking after we find non-blank content
@@ -1200,30 +1332,28 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
             }
 
             listMatch = _mdMatchListItem(currentLine, baseMarkerType);
-            if (!listMatch) {
-                // A bare dotted marker like "2.1." with nothing after it is an
-                // empty hierarchical item, not continuation text.
-                let bareMatch = currentLine.match(/^(\s*)(\d+(?:\.\d+)+\.)[ \t]*$/);
-                if (bareMatch) {
-                    listMatch = [bareMatch[0], bareMatch[1], bareMatch[2], ''];
-                    listMatch.type = 'number';
-                }
-            }
             if (listMatch) {
                 marker = listMatch[2];
                 markerType = listMatch.type;
             }
         }
 
+        // Bullets or numbers nested under a task are a list, not more of its text
+        if (!listMatch && isTaskList && listItems.length > 0) {
+            const plainMatch = _mdMatchListItem(currentLine, null);
+            if (plainMatch && plainMatch[1].length > baseIndent && attachNestedList(false)) continue;
+        }
+
         if (!listMatch) {
-            // Wrapped continuation line (issue #1312): a non-blank line with no
-            // list marker, indented deeper than the list's base indent, joins the
-            // previous item instead of ending the list.
+            // Continuation line (issues #1312, #1877): a non-blank line with no
+            // list marker, indented deeper than the list's base indent, is more
+            // text of the previous item instead of ending the list
             if (baseIndent !== null && listItems.length > 0 && currentLine.trim() !== '') {
                 let contIndent = currentLine.match(/^\s*/)[0].length;
                 if (contIndent > baseIndent) {
                     let lastIdx = listItems.length - 1;
-                    listItems[lastIdx] = _mdAppendListContinuation(listItems[lastIdx], ctx.renderInline(currentLine.trim()));
+                    listItems[lastIdx] = _mdAppendListContinuation(listItems[lastIdx], (afterBlank ? '<br>' : '') + ctx.renderInline(currentLine.trim()));
+                    afterBlank = false;
                     currentIndex++;
                     continue;
                 }
@@ -1272,7 +1402,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                     break;
                 }
 
-                nestedItems.push('<li>' + ctx.renderInline(tempMatch[3]) + '</li>');
+                nestedItems.push('<li>' + (tempMatch[3] === '' ? _MD_EMPTY_LIST_ITEM_HTML : ctx.renderInline(tempMatch[3])) + '</li>');
                 tempIndex++;
             }
 
@@ -1293,6 +1423,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
 
         if (indent === baseIndent) {
             // Same level item
+            nestedFrom = baseIndent + (isTaskList || /\d\.\d/.test(marker) ? 2 : /^[a-z]/i.test(marker) ? 3 : marker.length + 1);
             let itemHtml;
             if (isTaskList) {
                 let isChecked = listMatch[2].toLowerCase() === 'x';
@@ -1300,7 +1431,7 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                 let checkbox = '<input type="checkbox" class="markdown-task-checkbox" data-line="' + ctx.getSourceLine(currentIndex) + '" ' + (isChecked ? 'checked ' : '') + '>';
                 itemHtml = '<li class="task-list-item" data-line="' + ctx.getSourceLine(currentIndex) + '">' + checkbox + ' <span>' + ctx.renderInline(content) + '</span>';
             } else {
-                itemHtml = '<li data-line="' + ctx.getSourceLine(currentIndex) + '">' + ctx.renderInline(content);
+                itemHtml = '<li data-line="' + ctx.getSourceLine(currentIndex) + '">' + (content === '' ? _MD_EMPTY_LIST_ITEM_HTML : ctx.renderInline(content));
             }
 
             // Check if next items are more indented (nested)
@@ -1344,22 +1475,13 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
                 break;
             }
             let nestedIsTask = !isTaskList && !!currentLine.match(_MD_TASK_LIST_LINE_REGEX);
-            let nestedResult = _mdParseNestedList(currentIndex, isTaskList || nestedIsTask, ctx);
-            let lastIdx = listItems.length - 1;
-            if (nestedResult.items.length === 0) {
+            if (!attachNestedList(isTaskList || nestedIsTask)) {
                 // "c." deeper in a lettered list cannot start a list of its
                 // own: it is text of the item above
+                let lastIdx = listItems.length - 1;
                 listItems[lastIdx] = _mdAppendListContinuation(listItems[lastIdx], ctx.renderInline(currentLine.trim()));
                 currentIndex++;
-                continue;
             }
-            let isOrderedNested = !isTaskList && !nestedIsTask && nestedResult.type !== 'bullet';
-            let listTag = isOrderedNested ? 'ol' : 'ul';
-            let listClass = (isTaskList || nestedIsTask) ? ' class="task-list"' : '';
-            let openTag = isOrderedNested ? _mdOrderedListOpenTag(nestedResult.start, nestedResult.type, nestedResult.delim) : '<' + listTag + listClass + '>';
-            listItems[lastIdx] = listItems[lastIdx].replace(/<\/li>$/, '') +
-                openTag + nestedResult.items.join('') + '</' + listTag + '></li>';
-            currentIndex = nestedResult.endIndex + 1;
             continue;
         }
 
@@ -1377,6 +1499,9 @@ function _mdParseNestedList(startIndex, isTaskList, ctx) {
 
 function parseMarkdown(text) {
     if (!text) return '';
+    // The parser's placeholders are made of NUL characters (\x00PIMG0\x00):
+    // one typed in the note itself must not stand for a protected element.
+    text = String(text).replace(/\x00/g, '');
 
     var escapeHtml = _mdEscapeHtml;
 
@@ -1518,9 +1643,9 @@ function parseMarkdown(text) {
     let protectedElements = [];
     let protectedIndex = 0;
 
-    // Block references: the marker becomes an anchor. Fenced and inline code
-    // are placeholders by now, and an escaped \^ is text, so neither is read
-    // as one.
+    // Block references: the marker becomes an anchor (_MD_BLOCK_ID_LINE).
+    // Fenced and inline code are placeholders by now, and an escaped \^ is
+    // text, so neither is read as one.
     function protectBlockId(id, source) {
         let placeholder = '\x00PBLOCKID' + protectedIndex + '\x00';
         protectedElements[protectedIndex] = _mdBlockAnchorHtml(id);
@@ -1763,7 +1888,7 @@ function parseMarkdown(text) {
             const attrName = attrMatch[1].toLowerCase();
             const attrValue = attrMatch[2];
             if (['src', 'width', 'height', 'preload', 'poster', 'class', 'style'].includes(attrName)) {
-                safeAttrs.push(attrName + '="' + attrValue + '"');
+                safeAttrs.push(attrName + '="' + escapeHtml(_mdDecodeHtmlEntities(attrValue)) + '"');
             }
         }
 
@@ -1805,7 +1930,7 @@ function parseMarkdown(text) {
             const attrName = attrMatch[1].toLowerCase();
             const attrValue = attrMatch[2];
             if (['src', 'preload', 'class', 'style'].includes(attrName)) {
-                safeAttrs.push(attrName + '="' + attrValue + '"');
+                safeAttrs.push(attrName + '="' + escapeHtml(_mdDecodeHtmlEntities(attrValue)) + '"');
             }
         }
 
@@ -1883,6 +2008,23 @@ function parseMarkdown(text) {
         return protectIframeTag(attrs, match);
     });
 
+    // No placeholder may come back inside an attribute of a protected
+    // element: it stands for its escaped Markdown there instead
+    // (_mdNeutralizeTagPlaceholders(), GHSA-x48q-93v5-66f2).
+    function resolveAttributePlaceholder(placeholder) {
+        var escapeMatch = /^\x00MDESC(\d+)\x00$/.exec(placeholder);
+        if (escapeMatch) return protectedMarkdownEscapes[parseInt(escapeMatch[1], 10)] || '';
+        if (Object.prototype.hasOwnProperty.call(placeholderSources, placeholder)) {
+            return escapeHtml(placeholderSources[placeholder]);
+        }
+        return '';
+    }
+    for (let elementIndex = 0; elementIndex < protectedElements.length; elementIndex++) {
+        if (typeof protectedElements[elementIndex] === 'string') {
+            protectedElements[elementIndex] = _mdNeutralizeTagPlaceholders(protectedElements[elementIndex], resolveAttributePlaceholder);
+        }
+    }
+
     // Now escape HTML to prevent XSS
     let html = text
         .replace(/&/g, '&amp;')
@@ -1908,6 +2050,8 @@ function parseMarkdown(text) {
             // An address stops at a placeholder (\x00…) and at an escaped < or >:
             // swallowing a protected span put its tag inside href="…", whose
             // quote then let the span's style write attributes of the link
+            // A paragraph's lines are joined with <br> before this runs, so an
+            // address that opens a line follows a <br>, not a space or ^
             var urlRegex = /((?:^|[\s(]|<br\s*\/?>)[*_~]*)((?:https?:\/\/)(?:(?!&lt;|&gt;)[^\s<\x00])+)/g;
             return input.replace(urlRegex, function (match, prefix, url) {
                 var parts = _mdSplitAutolinkTrailing(url);
@@ -2001,8 +2145,16 @@ function parseMarkdown(text) {
         let html = '';
         const stack = [];
         for (const line of listLines) {
-            const m = line.match(/^(\s*)([-*+]|(\d{1,9})[.)]|[a-zA-Z][.)]|[ivxlcdm]{2,8}[.)]|[IVXLCDM]{2,8}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/);
-            if (!m) continue;
+            const m = line.match(/^(\s*)([-*+]|(\d{1,9}(?:\.\d{1,9})*)[.)]|[a-zA-Z][.)]|[ivxlcdm]{2,8}[.)]|[IVXLCDM]{2,8}[.)])(?:\s+(?:\[([ xX])\]\s+)?(.*))?$/);
+            if (!m) {
+                // Text further in than an item goes on with it, on a new line
+                const textIndent = line.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+                while (stack.length > 1 && textIndent <= stack[stack.length - 1].indent) {
+                    html += '</li></' + stack.pop().tag + '>';
+                }
+                if (stack.length) html += '<br>' + applyInlineStyles(line.trim());
+                continue;
+            }
             const indent = m[1].replace(/\t/g, '    ').length;
             while (stack.length && indent < stack[stack.length - 1].indent) {
                 html += '</li></' + stack.pop().tag + '>';
@@ -2017,6 +2169,7 @@ function parseMarkdown(text) {
             }
             const tag = type === 'bullet' ? 'ul' : 'ol';
             const task = m[4] !== undefined;
+            const content = m[5] || '';
             if (top && indent === top.indent && type !== top.type) {
                 html += '</li></' + stack.pop().tag + '>';
                 top = stack.length ? stack[stack.length - 1] : null;
@@ -2032,9 +2185,9 @@ function parseMarkdown(text) {
                 stack.push({ indent: indent, tag: tag, type: type });
             }
             if (task) {
-                html += '<li class="task-list-item"><input type="checkbox" class="markdown-task-checkbox" disabled' + (m[4].toLowerCase() === 'x' ? ' checked' : '') + '> <span class="task-text">' + applyInlineStyles(m[5]) + '</span>';
+                html += '<li class="task-list-item"><input type="checkbox" class="markdown-task-checkbox" disabled' + (m[4].toLowerCase() === 'x' ? ' checked' : '') + '> <span class="task-text">' + applyInlineStyles(content) + '</span>';
             } else {
-                html += '<li>' + applyInlineStyles(m[5]);
+                html += '<li>' + (content.trim() === '' ? _MD_EMPTY_LIST_ITEM_HTML : applyInlineStyles(content));
             }
         }
         while (stack.length) {
@@ -2056,10 +2209,13 @@ function parseMarkdown(text) {
         function trimTrailingBlanks() {
             while (textRun.length && textRun[textRun.length - 1].trim() === '') textRun.pop();
         }
-        const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}[.)])\s+\S/;
+        const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}(?:\.\d{1,9})*[.)])\s+\S/;
         // A lettered or roman item starts a run at a, A, i or I only, and
         // continues one at any letter
-        const LETTERED_LINE = /^\s*(?:[a-zA-Z]|[ivxlcdm]{2,8}|[IVXLCDM]{2,8})[.)]\s+\S/;
+        const LETTERED_LINE = /^\s*(?:[a-zA-Z]|[ivxlcdm]{2,8}|[IVXLCDM]{2,8})[.)](?:\s+\S|\s*$)/;
+        // (an empty item starts a run too, but not right under text)
+        const EMPTY_LINE = /^\s*(?:[-*+]|\d{1,9}(?:\.\d{1,9})*[.)])\s*$/;
+        const underText = () => textRun.length > 0 && textRun[textRun.length - 1].trim() !== '';
         for (let qi = 0; qi < quoteLines.length; qi++) {
             const ql = quoteLines[qi];
             if (/^\s*(?:&gt;|>)/.test(ql)) {
@@ -2077,9 +2233,11 @@ function parseMarkdown(text) {
                 skipBlankAfterBlock = true;
                 continue;
             }
-            if (LIST_LINE.test(ql) || _MD_LETTERED_LIST_START_REGEX.test(ql)) {
+            if (LIST_LINE.test(ql) || _MD_LETTERED_LIST_START_REGEX.test(ql) || ((EMPTY_LINE.test(ql) || _MD_EMPTY_LETTERED_LIST_START_REGEX.test(ql)) && !underText())) {
                 const items = [];
-                while (qi < quoteLines.length && (LIST_LINE.test(quoteLines[qi]) || LETTERED_LINE.test(quoteLines[qi]))) {
+                const listIndent = ql.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+                const continuesItem = (l) => /^\s+(?!&gt;|>)\S/.test(l) && l.match(/^\s*/)[0].replace(/\t/g, '    ').length > listIndent;
+                while (qi < quoteLines.length && (continuesItem(quoteLines[qi]) || LIST_LINE.test(quoteLines[qi]) || EMPTY_LINE.test(quoteLines[qi]) || LETTERED_LINE.test(quoteLines[qi]))) {
                     items.push(quoteLines[qi]);
                     qi++;
                 }
@@ -2153,6 +2311,7 @@ function parseMarkdown(text) {
     let lines = html.split('\n');
     let result = [];
     let currentParagraph = [];
+    let textUnderList = false; // no empty line since the last list ended
     let paragraphStartLine = -1;
     let inCodeBlock = false;
     let codeBlockLang = '';
@@ -2255,9 +2414,11 @@ function parseMarkdown(text) {
             continue;
         }
 
-        // Indented code blocks: lines starting with 4 spaces or a tab. A line
-        // right under a paragraph cannot start one (Poznote 7.4); after a
-        // blank line it still does.
+        // Indented code blocks: lines starting with 4 spaces or a tab (#1110).
+        // As in CommonMark and the editor, such a line right under a line of
+        // a paragraph cannot start one (#1876): it goes through the rules
+        // below like any other line, so it is a list item or more text of the
+        // paragraph. Same in markdown_parser.php.
         if (currentParagraph.length === 0 && line.match(/^(    |\t)/)) {
             flushParagraph();
             let indentedBlockStartLine = sourceLineOf(i);
@@ -2277,8 +2438,8 @@ function parseMarkdown(text) {
             continue;
         }
 
-        // "^id" alone on its line names the block above and takes no room of
-        // its own; it is read by the note-embed hydration and block links.
+        // "^id" alone on its line: it names the block above, and takes no
+        // room of its own (js/note-embed.js reads it)
         let blockIdLineMatch = line.match(/^\s*\x00PBLOCKID(\d+)\x00\s*$/);
         if (blockIdLineMatch) {
             flushParagraph();
@@ -2368,6 +2529,7 @@ function parseMarkdown(text) {
 
         // Empty line - paragraph separator
         if (line.trim() === '') {
+            textUnderList = false;
             flushParagraph();
 
             // Preserve consecutive blank lines in preview so intentional spacing stays visible.
@@ -2416,7 +2578,7 @@ function parseMarkdown(text) {
             continue;
         }
 
-        // The column widths of the table right below (markdown-source.js):
+        // The column widths of the table right below (js/markdown-source.js):
         // not shown, they go to the table. Above anything else, it is text.
         var columnWidthsMatch = typeof parseMarkdownColumnWidthsLine === 'function'
             ? parseMarkdownColumnWidthsLine(line)
@@ -2489,24 +2651,33 @@ function parseMarkdown(text) {
             let listResult = _mdParseNestedList(i, true, listContext);
             result.push('<ul class="task-list">' + listResult.items.join('') + '</ul>');
             i = listResult.endIndex;
+            textUnderList = true;
             continue;
         }
 
+        // An empty item opens a list, but not right under a line of text
+        // (right under a list, the text is what its last item left there)
+        let emptyItem = currentParagraph.length === 0 || textUnderList ? line.match(_MD_EMPTY_LIST_ITEM_REGEX) : null;
+        let emptyItemStart = emptyItem ? _mdListMarkerType(emptyItem[2], null) : null;
+
         // Unordered lists
-        if (line.match(/^\s*[\*\-\+]\s+(.+)$/)) {
+        if (line.match(/^\s*[\*\-\+]\s+(.+)$/) || emptyItemStart === 'bullet') {
             flushParagraph();
             let listResult = _mdParseNestedList(i, false, listContext);
             result.push('<ul>' + listResult.items.join('') + '</ul>');
             i = listResult.endIndex;
+            textUnderList = true;
             continue;
         }
 
         // Ordered lists
-        if (line.match(/^\s*\d+(?:\.\d+)*\.\s+(.+)$/) || _MD_LETTERED_LIST_START_REGEX.test(line)) {
+        if (line.match(/^\s*\d+(?:\.\d+)*\.\s+(.+)$/) || _MD_LETTERED_LIST_START_REGEX.test(line) || emptyItemStart === 'number' ||
+            (emptyItem && _MD_EMPTY_LETTERED_LIST_START_REGEX.test(line))) {
             flushParagraph();
             let listResult = _mdParseNestedList(i, false, listContext);
             result.push(_mdOrderedListOpenTag(listResult.start, listResult.type, listResult.delim) + listResult.items.join('') + '</ol>');
             i = listResult.endIndex;
+            textUnderList = true;
             continue;
         }
 

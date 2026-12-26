@@ -812,3 +812,7 @@ details.callout:not([open]) .callout-fold-icon {
   color: inherit;
   cursor: pointer;
 }
+/* An item without text yet (#1903) keeps the height of a line. */
+.md-empty-item::before {
+  content: '\200b';
+}

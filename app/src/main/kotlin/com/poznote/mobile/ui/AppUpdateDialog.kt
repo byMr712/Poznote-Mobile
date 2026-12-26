@@ -448,7 +448,7 @@ internal fun UpdateDownloadButton(
                 if (update.downloading) "${(progress * 100).toInt()}%" else "Скачать обновление",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
         if (update.downloading) {

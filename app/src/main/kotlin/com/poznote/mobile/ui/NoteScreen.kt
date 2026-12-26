@@ -3226,8 +3226,13 @@ private fun stripHtml(html: String): String =
         .replace(Regex("&gt;"), ">")
         .trim()
 
+private val excalidrawContainerBlock = Regex(
+    """(?is)<div\b[^>]*class\s*=\s*["'][^"']*excalidraw-container[^"']*["'][^>]*>.*?</div>""",
+)
+
 private fun wordCount(content: String): Int {
     if (content.isBlank()) return 0
-    val plain = stripHtml(content).replace(Regex("[#*_`>\\[\\]()!~-]"), " ")
+    val withoutDiagrams = content.replace(excalidrawContainerBlock, " ")
+    val plain = stripHtml(withoutDiagrams).replace(Regex("[#*_`>\\[\\]()!~-]"), " ")
     return plain.split(Regex("\\s+")).count { it.isNotBlank() }
 }

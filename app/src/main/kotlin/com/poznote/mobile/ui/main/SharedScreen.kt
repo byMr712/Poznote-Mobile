@@ -296,7 +296,6 @@ private val linkSortOptions = listOf(
     "updated_desc" to "По изменению",
     "created_desc" to "По созданию",
     "heading_asc" to "По имени",
-    "type_asc" to "По типу",
     "manual" to "Вручную",
 )
 
@@ -989,13 +988,13 @@ private fun matchesLinkQuery(link: LinkShare, query: String): Boolean {
         link.token?.contains(needle, ignoreCase = true) == true
 }
 
-private fun sortLinks(links: List<LinkShare>, sort: String): List<LinkShare> = when (sort) {
-    "heading_asc" -> links.sortedBy { it.title.lowercase() }
-    "type_asc" -> links.sortedWith(compareBy({ it.itemType }, { it.title.lowercase() }))
-    "created_desc" -> links.sortedByDescending { it.sharedDate.orEmpty() }
-    "updated_desc" -> links.sortedByDescending { (it.updated ?: it.sharedDate).orEmpty() }
-    else -> links
-}
+private fun sortLinks(links: List<LinkShare>, sort: String): List<LinkShare> =
+    when (com.poznote.mobile.util.NoteListSort.normalizeSort(sort)) {
+        "heading_asc" -> links.sortedBy { it.title.lowercase() }
+        "created_desc" -> links.sortedByDescending { it.sharedDate.orEmpty() }
+        "updated_desc", "updated_folders_desc" -> links.sortedByDescending { (it.updated ?: it.sharedDate).orEmpty() }
+        else -> links
+    }
 
 private fun collectLinkFolderIds(nodes: List<LinkFolderNode>): List<Int> =
     nodes.flatMap { listOf(it.id) + collectLinkFolderIds(it.children) }

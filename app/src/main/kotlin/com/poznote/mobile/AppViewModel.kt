@@ -809,10 +809,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun sortLocalNotes(notes: List<NoteSummary>, sortMode: String): List<NoteSummary> =
-        when (sortMode) {
+        when (com.poznote.mobile.util.NoteListSort.normalizeSort(sortMode)) {
             "created_desc" -> notes.sortedByDescending { it.created ?: "" }
-            "name" -> notes.sortedBy { it.heading.lowercase() }
-            "type" -> notes.sortedWith(compareBy({ it.type }, { it.heading.lowercase() }))
+            "heading_asc" -> notes.sortedBy { it.heading.lowercase() }
             "manual" -> notes.sortedBy { it.displayOrder }
             else -> notes.sortedByDescending { it.updated ?: "" }
         }
@@ -5851,6 +5850,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val note = localStore.note(session.noteId)
                         ?: throw IllegalStateException("Заметка не найдена")
+                    if (note.locked) {
+                        throw IllegalStateException("Заметка заблокирована")
+                    }
                     val diagramId = session.diagramId.ifBlank { "excalidraw" }
                     val attachment = kotlinx.coroutines.withContext(Dispatchers.IO) {
                         localStore.saveAttachmentBytes(
@@ -5896,6 +5898,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val client = api ?: throw ApiException(400, "Нет подключения")
                 val note = client.note(session.noteId)
+                if (note.locked) {
+                    throw ApiException(403, "Заметка заблокирована")
+                }
                 val diagramId = session.diagramId.ifBlank { "excalidraw" }
                 val safeId = diagramId.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "excalidraw" }
                 val file = File(getApplication<Application>().cacheDir, "excalidraw/$safeId.svg")
@@ -6677,9 +6682,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSortMode(mode: String) {
-        if (store.noteSort == mode && _state.value.sortMode == mode) return
-        store.noteSort = mode
-        _state.update { it.copy(sortMode = mode) }
+        val normalized = com.poznote.mobile.util.NoteListSort.normalizeSort(mode)
+        if (store.noteSort == normalized && _state.value.sortMode == normalized) return
+        store.noteSort = normalized
+        _state.update { it.copy(sortMode = normalized) }
         refresh()
     }
 
