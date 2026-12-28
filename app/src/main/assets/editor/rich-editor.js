@@ -6,7 +6,42 @@
   var timer = null;
 
   function currentHtml() {
-    return editor ? editor.innerHTML : '';
+    if (!editor) return '';
+    if (!editor.querySelector('.code-block-copy-btn')) return editor.innerHTML;
+    var clone = editor.cloneNode(true);
+    clone.querySelectorAll('.code-block-copy-btn').forEach(function (btn) { btn.remove(); });
+    return clone.innerHTML;
+  }
+
+  function attachCodeCopyButtons() {
+    if (!editor || !window.poznoteCodeBlockCopyIcons) return;
+    var icons = window.poznoteCodeBlockCopyIcons;
+    editor.querySelectorAll('pre').forEach(function (pre) {
+      if (pre.querySelector('.code-block-copy-btn')) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'code-block-copy-btn';
+      btn.setAttribute('contenteditable', 'false');
+      btn.title = window.EditorI18n.t('copyCode');
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = icons.copy;
+      btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        var code = pre.querySelector('code');
+        var text = (code ? code.textContent : pre.textContent || '').replace(/\n$/, '');
+        if (typeof window.poznoteCopyText === 'function' && window.poznoteCopyText(text)) {
+          btn.classList.add('copied');
+          btn.innerHTML = icons.check;
+          clearTimeout(btn.__copyTimer);
+          btn.__copyTimer = setTimeout(function () {
+            btn.classList.remove('copied');
+            btn.innerHTML = icons.copy;
+          }, 1500);
+        }
+      });
+      pre.appendChild(btn);
+    });
   }
 
   function escapeHtml(value) {
@@ -62,10 +97,37 @@
     );
     editor.innerHTML = html || '<p><br></p>';
     decorateCodeBlocks();
-    last = editor.innerHTML;
+    attachCodeCopyButtons();
+    last = currentHtml();
     editor.setAttribute('contenteditable', readOnly ? 'false' : 'true');
     editor.addEventListener('input', scheduleNotify);
     editor.addEventListener('blur', notify);
+    editor.addEventListener('click', function (event) {
+      if (editor.getAttribute('contenteditable') !== 'true') return;
+      if (event.target && event.target.closest && event.target.closest('.code-block-copy-btn')) return;
+      var lastEl = editor.lastElementChild;
+      if (!lastEl) return;
+      var tag = lastEl.tagName;
+      var isObject = tag === 'PRE' || tag === 'TABLE' || tag === 'IMG' || tag === 'DIV' ||
+        tag === 'DETAILS' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'IFRAME' ||
+        tag === 'BLOCKQUOTE' || (tag === 'P' && lastEl.querySelector && lastEl.querySelector('img, video, audio, iframe'));
+      if (!isObject) return;
+      var rect = lastEl.getBoundingClientRect();
+      if (event.clientY <= rect.bottom + 4) return;
+      var p = document.createElement('p');
+      p.innerHTML = '<br>';
+      editor.appendChild(p);
+      var range = document.createRange();
+      range.setStart(p, 0);
+      range.collapse(true);
+      var sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      editor.focus();
+      scheduleNotify();
+    });
     editor.addEventListener('paste', function (event) {
       // Keep pasted text but strip scripts/iframes. Server sanitizes again on save.
       var text = (event.clipboardData || window.clipboardData).getData('text/plain');
@@ -194,10 +256,47 @@
     scheduleNotify();
   }
 
+  function placeCaretInTrailingParagraph(node) {
+    if (!node) return;
+    var target = node;
+    while (target && target !== editor && target.tagName !== 'P') {
+      target = target.nextSibling;
+    }
+    if (!target || target === editor) {
+      target = document.createElement('p');
+      target.innerHTML = '<br>';
+      editor.appendChild(target);
+    }
+    var range = document.createRange();
+    range.setStart(target, 0);
+    range.collapse(true);
+    var sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+
   window.insertImage = function (url, alt) {
     editor.focus();
-    var html = '<img src="' + url.replace(/"/g, '&quot;') + '" alt="' + (alt || '').replace(/"/g, '&quot;') + '">';
+    var p = document.createElement('p');
+    var img = document.createElement('img');
+    img.src = url;
+    img.alt = alt || '';
+    p.appendChild(img);
+    var after = document.createElement('p');
+    after.innerHTML = '<br>';
+    var html = p.outerHTML + after.outerHTML;
     try { document.execCommand('insertHTML', false, html); } catch (e) {}
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      var node = sel.anchorNode;
+      var block = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
+      if (block && block.querySelector && block.querySelector('img')) {
+        placeCaretInTrailingParagraph(block.nextSibling);
+      }
+    }
+    editor.focus();
     scheduleNotify();
   };
 
@@ -217,6 +316,14 @@
     var codeAttrs = className + (badge ? ' data-language="' + badge + '"' : '');
     var open = '<pre' + preAttrs + '><code' + codeAttrs + '>\n</code></pre><p><br></p>';
     try { document.execCommand('insertHTML', false, open); } catch (e) {}
+    attachCodeCopyButtons();
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      var node = sel.anchorNode;
+      var pre = node && node.closest ? node.closest('pre') : (node && node.parentElement ? node.parentElement.closest('pre') : null);
+      if (pre) placeCaretInTrailingParagraph(pre.nextSibling);
+    }
+    editor.focus();
     scheduleNotify();
   };
 

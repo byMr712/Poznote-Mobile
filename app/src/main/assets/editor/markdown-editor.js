@@ -37,9 +37,158 @@
     });
     host.addEventListener('input', notify);
     host.addEventListener('markdown-selection-change', function () {});
+    attachCodeCopyHandler(host);
+    attachAfterBlockTapHandler(host);
+    attachCaretVisibilityFix(host);
     attachScrollListener();
     setTimeout(function () { api.focus(host); attachScrollListener(); }, 80);
   };
+
+  // Ensure the editor keeps focus and CodeMirror's blinking caret stays visible
+  // and normally sized next to contenteditable="false" widgets (images, diagrams, embeds, math).
+  function attachCaretVisibilityFix(container) {
+    if (!container || container.__poznoteCaretFixBound) return;
+    container.__poznoteCaretFixBound = true;
+    var ensureCursorVisible = function () {
+      if (!host || !api) return;
+      var content = container.querySelector('.cm-content');
+      if (!content || content.getAttribute('contenteditable') === 'false') return;
+      var layer = container.querySelector('.cm-cursorLayer');
+      if (!layer) return;
+      var cursor = layer.querySelector('.cm-cursor-primary');
+      if (!cursor) return;
+      var h = parseFloat(cursor.style.height) || cursor.getBoundingClientRect().height;
+      var top = parseFloat(cursor.style.top) || 0;
+      if (!h || h < 8) {
+        cursor.style.height = '20px';
+      } else if (h > 34) {
+        // When next to a tall image/widget, clamp the caret to a normal text line at its bottom.
+        cursor.style.top = (top + h - 22) + 'px';
+        cursor.style.height = '22px';
+      }
+      // Restart blink so the caret is immediately visible after moving it.
+      layer.style.animationName = 'none';
+      void layer.offsetWidth;
+      layer.style.animationName = '';
+    };
+    container.addEventListener('markdown-selection-change', function () {
+      requestAnimationFrame(ensureCursorVisible);
+    });
+    container.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest('button, a, input, textarea, select, .cm-live-cell-editing, .cm-live-code-copy')) return;
+      var content = container.querySelector('.cm-content');
+      if (!content || content.getAttribute('contenteditable') === 'false') return;
+      requestAnimationFrame(function () {
+        if (document.activeElement !== content && !target.closest('input, textarea')) {
+          try { content.focus({ preventScroll: true }); } catch (e) {}
+        }
+        ensureCursorVisible();
+      });
+    });
+  }
+
+  function fencedCodeTextAt(pos) {
+    if (!host || !api) return '';
+    var value = api.getValue(host) || '';
+    var lines = value.split('\n');
+    var offset = 0;
+    var targetLine = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var lineEnd = offset + lines[i].length;
+      if (pos <= lineEnd || i === lines.length - 1) {
+        targetLine = i;
+        break;
+      }
+      offset = lineEnd + 1;
+    }
+    var fenceRe = /^\s*(`{3,}|~{3,})/;
+    var openIndex = targetLine;
+    while (openIndex >= 0 && !fenceRe.test(lines[openIndex])) openIndex--;
+    if (openIndex < 0) return '';
+    var marker = fenceRe.exec(lines[openIndex])[1];
+    var closeRe = new RegExp('^\\s*' + marker.charAt(0) + '{' + marker.length + ',}\\s*$');
+    var closeIndex = openIndex + 1;
+    while (closeIndex < lines.length && !closeRe.test(lines[closeIndex])) closeIndex++;
+    return lines.slice(openIndex + 1, closeIndex).join('\n');
+  }
+
+  function flashCopyButton(btn) {
+    var icons = window.poznoteCodeBlockCopyIcons;
+    if (!icons || !btn) return;
+    btn.classList.add('copied');
+    btn.innerHTML = icons.check;
+    clearTimeout(btn.__copyTimer);
+    btn.__copyTimer = setTimeout(function () {
+      btn.classList.remove('copied');
+      btn.innerHTML = icons.copy;
+    }, 1500);
+  }
+
+  function attachCodeCopyHandler(container) {
+    if (!container || container.__poznoteCopyBound) return;
+    container.__poznoteCopyBound = true;
+    var handleCopy = function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest('.cm-live-code-copy') : null;
+      if (!btn) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.type === 'mousedown') return;
+      var line = btn.closest('.cm-line');
+      var rect = (line || btn).getBoundingClientRect();
+      var pos = api.getPosAtCoords(host, rect.left + 2, rect.top + 2);
+      var code = pos != null ? fencedCodeTextAt(pos) : '';
+      if (typeof window.poznoteCopyText === 'function' && window.poznoteCopyText(code)) {
+        flashCopyButton(btn);
+        showEditorToast(window.EditorI18n.t('copiedCode'));
+      }
+    };
+    container.addEventListener('mousedown', handleCopy, true);
+    container.addEventListener('click', handleCopy, true);
+  }
+
+  function isObjectTailLine(text) {
+    var s = String(text || '').trim();
+    if (!s) return false;
+    return /^(`{3,}|~{3,})$/.test(s) ||
+      /^!\[[^\]]*\]\([^)]*\)(?:\{[^}]*\})?$/.test(s) ||
+      /^\[[^\]]*\]\([^)]*\/attachments\/[^)]*\)$/i.test(s) ||
+      /<\/(?:div|details|table|pre|video|audio|iframe)>\s*$/i.test(s) ||
+      /^\|.*\|$/.test(s) ||
+      /^\^[A-Za-z0-9-]{1,64}$/.test(s) ||
+      /^\$\$$/.test(s);
+  }
+
+  // Allow placing the caret after any trailing block/object (code block, image,
+  // diagram, table, toggle, embed, math) by tapping below it.
+  function attachAfterBlockTapHandler(container) {
+    if (!container || container.__poznoteAfterCodeBound) return;
+    container.__poznoteAfterCodeBound = true;
+    container.addEventListener('click', function (event) {
+      if (!host || !api || event.defaultPrevented) return;
+      if (event.target && event.target.closest && event.target.closest('.cm-live-code-copy')) return;
+      var value = api.getValue(host) || '';
+      if (!value) return;
+      var content = container.querySelector('.cm-content');
+      if (!content) return;
+      var lines = content.querySelectorAll('.cm-line');
+      if (!lines.length) return;
+      var lastRect = lines[lines.length - 1].getBoundingClientRect();
+      if (event.clientY <= lastRect.bottom + 4) return;
+      var textLines = value.split('\n');
+      var lastText = textLines[textLines.length - 1] || '';
+      if (isObjectTailLine(lastText)) {
+        var end = value.length;
+        api.replaceRange(host, end, end, '\n');
+        api.setSelection(host, end + 1, end + 1);
+        notify();
+      } else {
+        api.setSelection(host, value.length, value.length);
+      }
+      api.focus(host);
+    });
+  }
 
   // The note a block reference is copied from: its id makes the reference
   // survive a rename, its title is the label the reader sees.
@@ -474,15 +623,40 @@
     notify();
   };
 
-  window.insertImage = function (url, alt) {
+  function insertBlockText(text) {
     if (!host || !api) return;
     var selection = api.getSelectionOffsets(host) || { start: 0, end: 0 };
-    api.replaceRange(host, selection.start, selection.end, '![' + (alt || '') + '](' + url + ')');
+    var value = api.getValue(host) || '';
+    var before = value.slice(0, selection.start);
+    var prefix = before.length && before.charAt(before.length - 1) !== '\n' ? '\n' : '';
+    var block = prefix + text + '\n';
+    api.replaceRange(host, selection.start, selection.end, block);
+    var caret = selection.start + block.length;
+    api.setSelection(host, caret, caret);
+    api.focus(host);
     notify();
+  }
+
+  function isObjectSnippet(text) {
+    var s = String(text || '').trim();
+    if (!s) return false;
+    return /^!\[/.test(s) ||
+      /^<(?:div|table|pre|video|audio|iframe|details)\b/i.test(s) ||
+      /^\[[^\]]*\]\([^)]*\/attachments\//i.test(s) ||
+      /^(`{3,}|~{3,})/.test(s) ||
+      (s.indexOf('\n') !== -1 && /^\|/.test(s));
+  }
+
+  window.insertImage = function (url, alt) {
+    insertBlockText('![' + (alt || '') + '](' + url + ')');
   };
 
   window.insertText = function (text) {
     if (!host || !api) return;
+    if (isObjectSnippet(text)) {
+      insertBlockText(text);
+      return;
+    }
     var selection = api.getSelectionOffsets(host) || { start: 0, end: 0 };
     api.replaceRange(host, selection.start, selection.end, text);
     notify();

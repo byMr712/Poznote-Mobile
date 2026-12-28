@@ -476,14 +476,19 @@ private fun createWebView(
                 return fetchAuthenticated(uri, authHeader, userId, sharedWorkspace, context.cacheDir)
             }
         }
-        if (onContentChanged != null || onExcalidrawLongPress != null || onTableLongPress != null ||
-            onMermaidLongPress != null || onObjectTap != null || onObjectLongPress != null ||
-            onOverlayChanged != null || onBlockReference != null || onScrollChanged != null
-        ) {
-            addJavascriptInterface(
-                object {
-                    @JavascriptInterface
-                    fun supportsMarkdownObjects(): Boolean =
+        addJavascriptInterface(
+            object {
+                @JavascriptInterface
+                fun copyText(text: String) {
+                    val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as? android.content.ClipboardManager ?: return
+                    Handler(Looper.getMainLooper()).post {
+                        clip.setPrimaryClip(android.content.ClipData.newPlainText("code", text))
+                    }
+                }
+
+                @JavascriptInterface
+                fun supportsMarkdownObjects(): Boolean =
                         onObjectTap != null || onObjectLongPress != null
 
                     @JavascriptInterface
@@ -551,7 +556,6 @@ private fun createWebView(
                 },
                 "Android",
             )
-        }
         loadUrl(asset)
     }
 }

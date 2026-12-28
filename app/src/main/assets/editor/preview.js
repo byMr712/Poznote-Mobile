@@ -53,6 +53,7 @@
     renderMath();
     renderMermaid(themeName);
     applyCodeBlockAppearance(codeLineNumbers === true, codeWordWrap !== false);
+    attachCopyButtons();
     document.querySelectorAll('a').forEach(function (a) {
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener');
@@ -194,6 +195,42 @@
     code.appendChild(fragment);
     code.classList.remove('code-line-numbers');
     code.style.removeProperty('--code-line-number-digits');
+  }
+
+  function attachCopyButtons() {
+    var icons = window.poznoteCodeBlockCopyIcons;
+    if (!icons) return;
+    document.querySelectorAll('#content pre').forEach(function (pre) {
+      var code = pre.querySelector('code');
+      if (!code) return;
+      if (code.classList.contains('language-mermaid') ||
+          code.classList.contains('lang-mermaid') ||
+          code.classList.contains('mermaid')) {
+        return;
+      }
+      if (pre.querySelector('.code-block-copy-btn')) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'code-block-copy-btn';
+      btn.title = window.EditorI18n.t('copyCode');
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = icons.copy;
+      btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        var text = (code.textContent || '').replace(/\n$/, '');
+        if (typeof window.poznoteCopyText === 'function' && window.poznoteCopyText(text)) {
+          btn.classList.add('copied');
+          btn.innerHTML = icons.check;
+          clearTimeout(btn.__copyTimer);
+          btn.__copyTimer = setTimeout(function () {
+            btn.classList.remove('copied');
+            btn.innerHTML = icons.copy;
+          }, 1500);
+        }
+      });
+      pre.appendChild(btn);
+    });
   }
 
   function escapeHtml(text) {

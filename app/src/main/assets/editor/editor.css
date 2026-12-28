@@ -398,6 +398,60 @@ li:has(> input[type="checkbox"]) { list-style: none; }
 }
 .cm-line { padding: 0 2px; }
 .cm-cursor { border-left: 2px solid var(--accent); }
+/* Keep CodeMirror's custom blinking caret above widgets (images, diagrams, embeds, math)
+   and prevent zero-height collapse next to contenteditable="false" nodes on Android WebView. */
+.cm-editor.cm-focused > .cm-scroller > .cm-cursorLayer {
+  z-index: 30;
+  pointer-events: none;
+  animation: steps(1) cm-blink 1.1s infinite !important;
+}
+.cm-editor.cm-focused > .cm-scroller > .cm-cursorLayer .cm-cursor {
+  display: block !important;
+  border-left: 2px solid var(--accent) !important;
+  min-height: 1.15em;
+  width: 0;
+}
+.cm-editor:has(.cm-live-cell-editing) > .cm-scroller > .cm-cursorLayer {
+  visibility: hidden !important;
+}
+.cm-live-preview .cm-live-image-wrap {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+.cm-live-preview .cm-live-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+/* Hide raw Markdown markers and closing code fences in live preview (matches web). */
+.cm-live-preview .cm-live-squeezed {
+  display: none;
+}
+.cm-live-preview .cm-live-empty-pair,
+.cm-live-preview .cm-live-empty-pair *,
+.cm-live-preview .cm-live-squeezed-tail,
+.cm-live-preview .cm-live-squeezed-tail * {
+  font-size: 0 !important;
+  letter-spacing: 0;
+  line-height: 0 !important;
+}
+.cm-live-preview .cm-live-code-lang {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 8px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border-bottom-right-radius: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
 .cm-selectionBackground, .cm-content ::selection { background: var(--selection) !important; }
 .cm-gutters { display: none !important; }
 .cm-placeholder { color: var(--text-subtle); }
@@ -815,4 +869,81 @@ details.callout:not([open]) .callout-fold-icon {
 /* An item without text yet (#1903) keeps the height of a line. */
 .md-empty-item::before {
   content: '\200b';
+}
+
+/* Copy-code button (matches Poznote web top-right action). */
+pre {
+  position: relative;
+}
+.code-block-copy-btn {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-muted);
+  opacity: 0.65;
+  z-index: 10;
+  cursor: pointer;
+}
+.code-block-copy-btn:active {
+  opacity: 1;
+  transform: scale(0.95);
+}
+.code-block-copy-btn.copied,
+.cm-live-preview .cm-live-code-copy.copied {
+  color: var(--success, #16a34a);
+  opacity: 1;
+}
+.code-block-copy-btn svg,
+.cm-live-preview .cm-live-code-copy svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cm-live-preview .cm-line.cm-live-code-open {
+  position: relative;
+  min-height: 24px;
+}
+.cm-live-preview .cm-line.cm-live-code-close {
+  border-bottom-width: 1px;
+  border-radius: 0 0 8px 8px;
+  height: 20px;
+}
+.cm-live-preview .cm-live-code-actions {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 10;
+}
+.cm-live-preview .cm-live-code-actions > :not(.cm-live-code-copy) {
+  display: none !important;
+}
+.cm-live-preview .cm-live-code-copy {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-muted);
+  opacity: 0.65;
+  cursor: pointer;
+}
+.cm-live-preview .cm-live-code-copy:active {
+  opacity: 1;
+  transform: scale(0.95);
 }
